@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Copy, MessageCircle, Plus, RefreshCw, Send, ShieldCheck, UserCheck } from "lucide-react";
 import { api } from "../../lib/api";
+import { resolvePublicOrigin } from "../../lib/appUrl";
 import { useLive } from "../usher/Home";
 import Sheet from "../../components/Sheet";
 import Chip from "../../components/Chip";
@@ -32,7 +33,7 @@ function CredentialShareCard({ creds, onDone }) {
   const [copied, setCopied] = useState(false);
   const [phone, setPhone] = useState(creds.phone || "");
 
-  const appUrl = window.location.origin;
+  const appUrl = resolvePublicOrigin();
   const loginUrl = `${appUrl}/login`;
   const shareMessage = `Hello ${creds.name}! You have been added as an usher for the Berchelle Reception check-in app (Celebrating Bernard & Michelle).\n\n📲 App Login: ${loginUrl}\n📧 Email: ${creds.email}\n🔑 Temporary Password: ${creds.password}\n\nPlease sign in with these temporary credentials. The app will prompt you to set your own private password immediately upon logging in.`;
 

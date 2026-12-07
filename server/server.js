@@ -378,8 +378,26 @@ app.post("/api/invitations/:guestId/issue", admin, wrap(async (req, res) => {
   );
   if (error) throw error;
 
-  const clientOrigin = req.headers.origin || (req.headers.referer ? new URL(req.headers.referer).origin : "") || APP_URL;
-  const baseUrl = (clientOrigin || "").replace(/\/$/, "");
+  const isLocalHost = (u) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(u || "");
+  const cleanOrigin = (u) => {
+    try {
+      const raw = String(u || "").trim();
+      if (!raw) return "";
+      return new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).origin;
+    } catch {
+      return "";
+    }
+  };
+  const reqOrigin = cleanOrigin(req.headers.origin) || cleanOrigin(req.headers.referer);
+  const bodyOrigin = cleanOrigin(req.body?.appUrl);
+  const envOrigin = cleanOrigin(APP_URL);
+  const baseUrl = (
+    (bodyOrigin && !isLocalHost(bodyOrigin) ? bodyOrigin : "") ||
+    (reqOrigin && !isLocalHost(reqOrigin) ? reqOrigin : "") ||
+    (envOrigin && !isLocalHost(envOrigin) ? envOrigin : "") ||
+    reqOrigin ||
+    envOrigin
+  ).replace(/\/$/, "");
   const link = `${baseUrl}/i/${token}`;
   const qr = await QRCode.toDataURL(token, {
     width: 480,

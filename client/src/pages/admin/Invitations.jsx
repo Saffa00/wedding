@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { Check, Copy, Download, ExternalLink, Mail, MessageCircle, MessageSquare, Search, Share2 } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, Globe, Mail, MessageCircle, MessageSquare, Search, Share2 } from "lucide-react";
 import { api } from "../../lib/api";
+import { getSavedPublicUrl, isLocalOrigin, normalizeOrigin, resolvePublicOrigin, savePublicUrl } from "../../lib/appUrl";
 import { useLive } from "../usher/Home";
 import Sheet from "../../components/Sheet";
 import Chip from "../../components/Chip";
@@ -19,12 +20,21 @@ function InvitationSheet({ guest, onClose, onChanged }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [customOrigin, setCustomOrigin] = useState(() => getSavedPublicUrl());
+  const [hostDraft, setHostDraft] = useState(() => getSavedPublicUrl());
   const status = statusOf(guest);
 
   const generate = async () => {
     setBusy(true); setError("");
     try {
-      const data = await api(`/api/invitations/${guest.id}/issue`, { method: "POST", body: { sendEmail: emailIt && !!guest.email } });
+      const publicOrigin = customOrigin || resolvePublicOrigin();
+      const data = await api(`/api/invitations/${guest.id}/issue`, {
+        method: "POST",
+        body: {
+          sendEmail: emailIt && !!guest.email,
+          ...(!isLocalOrigin(publicOrigin) && publicOrigin ? { appUrl: publicOrigin } : {}),
+        },
+      });
       setResult(data);
       onChanged();
     } catch (e) { setError(e.message); } finally { setBusy(false); }
@@ -38,12 +48,25 @@ function InvitationSheet({ guest, onClose, onChanged }) {
     } catch (e) { setError(e.message); setConfirmCancel(false); } finally { setBusy(false); }
   };
 
-  // Compute live browser-accessible link regardless of backend APP_URL
+  // Prefer the real hosted HTTPS origin over localhost dev URLs
   const token = result?.token || (result?.link ? result.link.split("/i/").pop() : "");
-  const liveLink = token ? `${window.location.origin}/i/${token}` : (result?.link || "");
+  const publicOrigin = (customOrigin && !isLocalOrigin(customOrigin) ? customOrigin : "") || resolvePublicOrigin(result?.link);
+  const liveLink = token && publicOrigin ? `${publicOrigin}/i/${token}` : (result?.link || "");
   const shareText = result?.text
     ? result.text.replace(/http[s]?:\/\/[^\s]+/, liveLink)
     : `You are invited to the Berchelle Reception — celebrating Bernard & Michelle!\n\nGuest: ${guest.name}\nYour Reception Invitation & QR Code: ${liveLink}\n\nPlease present this digital invitation or your QR code at the reception entrance.`;
+
+  const applyHostUrl = (e) => {
+    e.preventDefault();
+    const saved = savePublicUrl(hostDraft);
+    if (!saved || isLocalOrigin(saved)) {
+      setError("Enter your live hosted URL (for example https://your-app.vercel.app).");
+      return;
+    }
+    setError("");
+    setCustomOrigin(saved);
+    setHostDraft(saved);
+  };
 
   const copyLink = async () => {
     try {
@@ -114,6 +137,36 @@ function InvitationSheet({ guest, onClose, onChanged }) {
           <p role="status" className="rounded-xl bg-[#FFF4D6] px-4 py-3 text-xs text-[#6B4E00]">
             This link and QR code are ready. Share them with {guest.name} now via WhatsApp or message.
           </p>
+
+          {isLocalOrigin(liveLink) && (
+            <form onSubmit={applyHostUrl} className="rounded-2xl border border-[#C9A961] bg-[#FFF4D6] p-3.5 space-y-2">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-[#6B4E00]">
+                <Globe size={15} className="shrink-0" />
+                Running on localhost — enter your live hosting link
+              </p>
+              <p className="text-xs text-[#6B4E00]/85">
+                Guests cannot open <code className="bg-black/5 px-1 rounded">localhost</code> links on their phones. Paste your live Vercel URL once to update this link, or open the admin app directly from Vercel.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  inputMode="url"
+                  value={hostDraft}
+                  onChange={(e) => setHostDraft(e.target.value)}
+                  placeholder="https://your-app.vercel.app"
+                  aria-label="Live hosting URL"
+                  className="flex-1 min-h-[44px] rounded-xl border border-[#0B4D3A]/20 bg-white px-3 text-sm text-[#12332A] focus:outline-none focus:ring-2 focus:ring-[#C9A961]"
+                />
+                <button
+                  type="submit"
+                  disabled={!normalizeOrigin(hostDraft)}
+                  className="min-h-[44px] rounded-xl bg-[#0B4D3A] px-3.5 text-xs font-semibold text-[#FBF8F1] disabled:opacity-50"
+                >
+                  Use URL
+                </button>
+              </div>
+            </form>
+          )}
 
           {/* Invitation Link Input */}
           <div className="space-y-1">
