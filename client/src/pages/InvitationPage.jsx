@@ -116,16 +116,10 @@ export default function InvitationPage() {
       <style>{`@page{size:A5;margin:12mm}@media print{body{background:#fff}}`}</style>
 
       {/* Top Header Bar */}
-      <header className="mx-auto max-w-md flex items-center justify-between pb-3 print:hidden">
-        <span className="text-base sm:text-lg font-bold tracking-widest text-[#0B4D3A]" style={serif}>
+      <header className="mx-auto max-w-md flex items-center justify-center pb-3 print:hidden">
+        <span className="text-base sm:text-lg font-bold tracking-widest text-[#0B4D3A] text-center" style={serif}>
           BERCHELLE RECEPTION
         </span>
-        <Link
-          to={profile ? (profile.role === "admin" ? "/admin" : "/usher") : "/login"}
-          className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#0B4D3A] text-[#FBF8F1] flex items-center gap-1.5 shadow-sm active:scale-95"
-        >
-          <Camera size={13} /> {profile ? "Open Scanner App" : "Staff Check-in"}
-        </Link>
       </header>
 
       {/* Staff Usher Direct Check-in Banner */}
