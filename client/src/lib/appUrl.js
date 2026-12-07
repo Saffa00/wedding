@@ -1,4 +1,5 @@
 const STORAGE_KEY = "berchelle_public_url";
+export const DEFAULT_PUBLIC_URL = "https://berchelle.vercel.app";
 
 export const isLocalOrigin = (url = "") =>
   /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(String(url).trim());
@@ -34,8 +35,8 @@ export function savePublicUrl(url) {
 }
 
 /**
- * Resolves the best public HTTPS URL for guest invitation links and usher login links.
- * Prefers a non-localhost hosted origin over localhost dev origins.
+ * Resolves the public HTTPS URL for guest invitation links and usher login links.
+ * Never emits a localhost URL when a hosted production domain is available.
  */
 export function resolvePublicOrigin(serverLink = "") {
   const envUrl = normalizeOrigin(import.meta.env.VITE_APP_URL || "");
@@ -50,5 +51,5 @@ export function resolvePublicOrigin(serverLink = "") {
   const saved = getSavedPublicUrl();
   if (saved && !isLocalOrigin(saved)) return saved;
 
-  return browserOrigin || serverOrigin || "";
+  return DEFAULT_PUBLIC_URL;
 }

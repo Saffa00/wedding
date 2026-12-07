@@ -33,8 +33,11 @@ const app = express();
 app.set("trust proxy", 1);
 app.use(helmet());
 
+const DEFAULT_PUBLIC_APP_URL = "https://berchelle.vercel.app";
+
 const allowedOrigins = [
   APP_URL.replace(/\/$/, ""),
+  DEFAULT_PUBLIC_APP_URL,
   "http://localhost:5173",
   "http://localhost:5174",
 ];
@@ -52,8 +55,8 @@ app.use(cors({
 app.use(express.json({ limit: "20kb" }));
 // Private data must never sit in shared caches
 app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
-app.use("/api", rateLimit({ windowMs: 60_000, limit: 120 }));
-const publicLimiter = rateLimit({ windowMs: 60_000, limit: 20 });
+app.use("/api", rateLimit({ windowMs: 60_000, limit: 300 }));
+const publicLimiter = rateLimit({ windowMs: 60_000, limit: 120 });
 
 /* ---------- helpers ---------- */
 
@@ -395,13 +398,12 @@ app.post("/api/invitations/:guestId/issue", admin, wrap(async (req, res) => {
     (bodyOrigin && !isLocalHost(bodyOrigin) ? bodyOrigin : "") ||
     (reqOrigin && !isLocalHost(reqOrigin) ? reqOrigin : "") ||
     (envOrigin && !isLocalHost(envOrigin) ? envOrigin : "") ||
-    reqOrigin ||
-    envOrigin
+    DEFAULT_PUBLIC_APP_URL
   ).replace(/\/$/, "");
   const link = `${baseUrl}/i/${token}`;
   const qr = await QRCode.toDataURL(token, {
     width: 480,
-    margin: 1,
+    margin: 2,
     errorCorrectionLevel: "M",
     color: { dark: "#0B4D3A", light: "#FFFFFF" },
   });
@@ -457,7 +459,7 @@ app.get("/api/public/invitation/:token", publicLimiter, wrap(async (req, res) =>
     guestName: inv.guest_name, side: inv.side, table: inv.table_number, reference: inv.reference,
     brideName: s.bride_name, groomName: s.groom_name, eventDate: s.event_date, venue: s.venue, timezone: s.timezone,
     checkedIn: inv.checked_in,
-    qr: await QRCode.toDataURL(token, { width: 480, margin: 1, errorCorrectionLevel: "M",
+    qr: await QRCode.toDataURL(token, { width: 480, margin: 2, errorCorrectionLevel: "M",
       color: { dark: "#0B4D3A", light: "#FFFFFF" } }),
   });
 }));
