@@ -161,14 +161,14 @@ export default function InvitationPage() {
         </div>
       )}
 
-      {/* Gate Entry Pass: opens immediately to Guest Name + QR Code above the fold */}
+      {/* Gate Entry Pass + Invitation Card */}
       <article className="mx-auto max-w-md rounded-[2rem] border border-[#C9A961] bg-white p-1.5 shadow-[0_10px_40px_rgba(11,77,58,0.10)] print:shadow-none">
-        <div className="rounded-[1.6rem] border border-[#C9A961]/50 px-5 py-6 text-center">
+        <div className="rounded-[1.6rem] border border-[#C9A961]/50 px-4 py-5 text-center">
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C9A961]">
             Berchelle Reception · Entry Pass
           </p>
 
-          <h1 className="mt-1.5 text-3xl sm:text-4xl text-[#0B4D3A]" style={serif}>
+          <h1 className="mt-1 text-3xl sm:text-4xl text-[#0B4D3A]" style={serif}>
             {d.guestName}
           </h1>
           <p className="mt-0.5 text-xs font-medium text-[#12332A]/65">
@@ -176,27 +176,28 @@ export default function InvitationPage() {
           </p>
 
           {/* Prominent QR Code immediately visible on screen without scrolling */}
-          <div className="mx-auto mt-4 inline-block rounded-2xl border-2 border-[#C9A961]/40 bg-white p-2.5 shadow-sm">
+          <div className="mx-auto mt-3.5 inline-block rounded-2xl border-2 border-[#C9A961]/40 bg-white p-2 shadow-sm">
             <img
               src={d.qr}
               alt={`Reception QR code for ${d.guestName}`}
-              width="224"
-              height="224"
-              className="mx-auto h-56 w-56 rounded-xl"
+              width="208"
+              height="208"
+              className="mx-auto h-52 w-52 rounded-xl"
             />
           </div>
-          <p className="mt-2.5 text-sm font-semibold tracking-widest text-[#0B4D3A]">{d.reference}</p>
+          <p className="mt-2 text-sm font-semibold tracking-widest text-[#0B4D3A]">{d.reference}</p>
           <p className="mt-0.5 text-xs text-[#12332A]/70">Show this QR code to the usher at the entrance</p>
 
-          <hr className="mx-auto my-5 w-16 border-[#C9A961]" />
+          <hr className="mx-auto my-4 w-16 border-[#C9A961]" />
 
-          <p className="text-xs uppercase tracking-widest text-[#12332A]/60">Wedding Reception – Celebrating</p>
-          <p className="mt-1 text-3xl leading-tight text-[#0B4D3A]" style={serif}>
-            {d.brideName || "Michelle Jaward"} <span className="text-[#C9A961]">&amp;</span> {d.groomName || "Bernard Kosia"}
-          </p>
-          <p className="mt-3 text-sm font-medium">{date}</p>
-          <p className="text-sm text-[#12332A]/80">{time}</p>
-          <p className="mt-1 text-sm text-[#12332A]/80">{d.venue}</p>
+          {/* Official Invitation Card */}
+          <div className="overflow-hidden rounded-2xl border border-[#C9A961]/50 shadow-sm">
+            <img
+              src="/images/invitation-card.jpg"
+              alt="Bernard Kosia & Michelle Jaward Wedding Invitation Card"
+              className="w-full h-auto block"
+            />
+          </div>
         </div>
       </article>
 
