@@ -100,10 +100,24 @@ function InvitationSheet({ guest, onClose, onChanged }) {
     }
   };
 
-  const nativeShare = () => {
-    if (typeof navigator.share === "function") {
-      navigator.share({ title: "Berchelle Reception Invitation", text: shareText, url: liveLink }).catch(() => {});
+  const nativeShare = async () => {
+    if (typeof navigator.share !== "function") return;
+    try {
+      const res = await fetch("/images/invitation-card.jpg");
+      const blob = await res.blob();
+      const cardFile = new File([blob], "berchelle-reception-invitation.jpg", { type: blob.type || "image/jpeg" });
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files: [cardFile] })) {
+        await navigator.share({
+          title: "Berchelle Reception Invitation",
+          text: shareText,
+          files: [cardFile],
+        });
+        return;
+      }
+    } catch {
+      // Fall back to text + URL share
     }
+    navigator.share({ title: "Berchelle Reception Invitation", text: shareText, url: liveLink }).catch(() => {});
   };
 
   // WhatsApp direct links (wa.me opens WhatsApp directly to unsaved numbers on iOS & Android)
@@ -209,8 +223,8 @@ function InvitationSheet({ guest, onClose, onChanged }) {
           </div>
 
           {typeof navigator.share === "function" && (
-            <button onClick={nativeShare} className={`${btn} border-2 border-[#C9A961] text-[#0B4D3A]`}>
-              <Share2 size={20} /> More Share Options
+            <button onClick={nativeShare} className={`${btn} border-2 border-[#C9A961] text-[#0B4D3A] bg-white`}>
+              <Share2 size={20} /> Share Invitation Card + Link
             </button>
           )}
 
