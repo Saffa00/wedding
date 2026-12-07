@@ -37,6 +37,18 @@ function InvitationSheet({ guest, onClose, onChanged }) {
       });
       setResult(data);
       onChanged();
+
+      // If guest has a valid WhatsApp number, open WhatsApp directly to that number
+      const digits = (guest.phone || "").replace(/\D/g, "");
+      if (digits.length >= 10 && !digits.startsWith("0")) {
+        const genToken = data?.token || (data?.link ? data.link.split("/i/").pop() : "");
+        const genOrigin = (customOrigin && !isLocalOrigin(customOrigin) ? customOrigin : "") || resolvePublicOrigin(data?.link);
+        const genLink = genToken && genOrigin ? `${genOrigin}/i/${genToken}` : (data?.link || "");
+        const genText = data?.text
+          ? data.text.replace(/http[s]?:\/\/[^\s]+/, genLink)
+          : `You are invited to the Berchelle Reception — celebrating Bernard & Michelle!\n\nGuest: ${guest.name}\nYour Reception Invitation & QR Code: ${genLink}\n\nPlease present this digital invitation or your QR code at the reception entrance.`;
+        window.location.href = `whatsapp://send?phone=${digits}&text=${encodeURIComponent(genText)}`;
+      }
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
 

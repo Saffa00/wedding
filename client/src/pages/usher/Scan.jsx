@@ -630,16 +630,17 @@ export default function Scan() {
         </div>
       )}
 
-      {/* Live QR viewfinder overlay */}
+      {/* Live QR viewfinder overlay — centered cleanly between top bar and bottom button */}
       {camState === "ready" && phase === "scan" && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center">
-          {/* Top badge */}
-          <div className="absolute top-16 rounded-full bg-black/45 px-3.5 py-1 text-xs font-medium tracking-wide text-[#FBF8F1]/90 backdrop-blur-sm">
-            Berchelle Reception · Live QR Scanner
-          </div>
-
+        <div
+          className="pointer-events-none absolute inset-x-0 z-10 flex flex-col items-center justify-center px-6"
+          style={{
+            top: "calc(env(safe-area-inset-top, 0px) + 4.5rem)",
+            bottom: "calc(env(safe-area-inset-bottom, 0px) + 5rem)",
+          }}
+        >
           {/* Framing box */}
-          <div className="relative h-[68vmin] w-[68vmin] max-h-72 max-w-72 overflow-hidden">
+          <div className="relative h-[64vmin] w-[64vmin] max-h-72 max-w-72 overflow-hidden">
             {[
               "top-0 left-0 border-t-4 border-l-4 rounded-tl-3xl",
               "top-0 right-0 border-t-4 border-r-4 rounded-tr-3xl",
@@ -654,7 +655,7 @@ export default function Scan() {
             />
           </div>
 
-          <p className="mt-6 px-8 text-center text-sm font-medium text-[#FBF8F1] drop-shadow-md">
+          <p className="mt-5 px-6 text-center text-sm font-medium text-[#FBF8F1] drop-shadow-md">
             Point the rear camera at the guest’s QR code
           </p>
         </div>
@@ -662,13 +663,20 @@ export default function Scan() {
 
       {/* Top controls */}
       <div
-        className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4"
+        className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-4"
         style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.75rem)" }}
       >
         <button onClick={handleExit} aria-label="Close scanner" className={round}>
           <X size={22} />
         </button>
-        <div className="flex gap-2">
+
+        {camState === "ready" && phase === "scan" && (
+          <div className="rounded-full bg-black/50 px-3.5 py-1.5 text-xs font-medium tracking-wide text-[#FBF8F1] backdrop-blur-sm truncate">
+            Berchelle Reception · Live Scanner
+          </div>
+        )}
+
+        <div className="flex gap-2 shrink-0">
           {torchTrack && camState === "ready" && (
             <button onClick={toggleTorch} aria-label={torchOn ? "Turn flashlight off" : "Turn flashlight on"} className={round}>
               {torchOn ? <FlashlightOff size={20} /> : <Flashlight size={20} />}
@@ -678,6 +686,9 @@ export default function Scan() {
             <button onClick={switchCamera} aria-label="Switch camera" className={round}>
               <SwitchCamera size={20} />
             </button>
+          )}
+          {(!torchTrack || camState !== "ready") && (cameras.length <= 1 || camState !== "ready") && (
+            <div className="w-11" />
           )}
         </div>
       </div>
