@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Check, Copy, Download, ExternalLink, Globe, Mail, MessageCircle, MessageSquare, Search, Share2 } from "lucide-react";
 import { api } from "../../lib/api";
-import { getSavedPublicUrl, isLocalOrigin, normalizeOrigin, resolvePublicOrigin, savePublicUrl } from "../../lib/appUrl";
+import { formatWhatsAppDigits, getSavedPublicUrl, isLocalOrigin, normalizeOrigin, resolvePublicOrigin, savePublicUrl } from "../../lib/appUrl";
 import { useLive } from "../usher/Home";
 import Sheet from "../../components/Sheet";
 import Chip from "../../components/Chip";
@@ -38,16 +38,16 @@ function InvitationSheet({ guest, onClose, onChanged }) {
       setResult(data);
       onChanged();
 
-      // If guest has a valid WhatsApp number, open WhatsApp directly to that number
-      const digits = (guest.phone || "").replace(/\D/g, "");
-      if (digits.length >= 10 && !digits.startsWith("0")) {
+      // Open WhatsApp directly to this guest's number (even if not saved in contacts)
+      const digits = formatWhatsAppDigits(guest.phone);
+      if (digits) {
         const genToken = data?.token || (data?.link ? data.link.split("/i/").pop() : "");
         const genOrigin = (customOrigin && !isLocalOrigin(customOrigin) ? customOrigin : "") || resolvePublicOrigin(data?.link);
         const genLink = genToken && genOrigin ? `${genOrigin}/i/${genToken}` : (data?.link || "");
         const genText = data?.text
           ? data.text.replace(/http[s]?:\/\/[^\s]+/, genLink)
           : `You are invited to the Berchelle Reception — celebrating Bernard & Michelle!\n\nGuest: ${guest.name}\nYour Reception Invitation & QR Code: ${genLink}\n\nPlease present this digital invitation or your QR code at the reception entrance.`;
-        window.location.href = `whatsapp://send?phone=${digits}&text=${encodeURIComponent(genText)}`;
+        window.location.href = `https://wa.me/${digits}?text=${encodeURIComponent(genText)}`;
       }
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
@@ -106,13 +106,12 @@ function InvitationSheet({ guest, onClose, onChanged }) {
     }
   };
 
-  // WhatsApp URLs:
-  const cleanPhone = (guest.phone || "").replace(/\D/g, "");
-  const hasValidIntl = cleanPhone.length >= 10 && !cleanPhone.startsWith("0");
-  const waAppUrl = hasValidIntl
-    ? `whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(shareText)}`
+  // WhatsApp direct links (wa.me opens WhatsApp directly to unsaved numbers on iOS & Android)
+  const cleanPhone = formatWhatsAppDigits(guest.phone);
+  const waAppUrl = cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(shareText)}`
     : `whatsapp://send?text=${encodeURIComponent(shareText)}`;
-  const waWebUrl = hasValidIntl
+  const waWebUrl = cleanPhone
     ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(shareText)}`
     : `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
 

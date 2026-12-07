@@ -53,3 +53,20 @@ export function resolvePublicOrigin(serverLink = "") {
 
   return DEFAULT_PUBLIC_URL;
 }
+
+/**
+ * Normalizes a phone number into digits-only international format for WhatsApp deep links.
+ * Converts local Sierra Leone numbers (0XXXXXXXX or 8-digit XXXXXXXX) to 232XXXXXXXX.
+ */
+export function formatWhatsAppDigits(raw = "") {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("00")) return digits.slice(2);
+  if (digits.startsWith("0") && digits.length >= 9 && digits.length <= 10) {
+    return `232${digits.slice(1)}`;
+  }
+  if (digits.length === 8) {
+    return `232${digits}`;
+  }
+  return digits.length >= 10 ? digits : "";
+}
