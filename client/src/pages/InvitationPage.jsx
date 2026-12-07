@@ -187,17 +187,6 @@ export default function InvitationPage() {
           </div>
           <p className="mt-2 text-sm font-semibold tracking-widest text-[#0B4D3A]">{d.reference}</p>
           <p className="mt-0.5 text-xs text-[#12332A]/70">Show this QR code to the usher at the entrance</p>
-
-          <hr className="mx-auto my-4 w-16 border-[#C9A961]" />
-
-          {/* Official Invitation Card */}
-          <div className="overflow-hidden rounded-2xl border border-[#C9A961]/50 shadow-sm">
-            <img
-              src="/images/invitation-card.jpg"
-              alt="Bernard Kosia & Michelle Jaward Wedding Invitation Card"
-              className="w-full h-auto block"
-            />
-          </div>
         </div>
       </article>
 
