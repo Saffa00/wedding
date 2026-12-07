@@ -17,9 +17,9 @@ export default defineConfig({
       },
       manifest: {
         id: "/",
-        name: "Berchelle Check-in",
-        short_name: "Berchelle",
-        description: "Berchelle invitations and QR guest check-in.",
+        name: "Berchelle Reception",
+        short_name: "Berchelle Reception",
+        description: "Wedding Reception – Celebrating Bernard & Michelle.",
         lang: "en",
         start_url: "/",
         scope: "/",
@@ -36,7 +36,7 @@ export default defineConfig({
           { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
         shortcuts: [
-          { name: "Scan invitation", short_name: "Scan", url: "/usher/scan", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+          { name: "Scan reception pass", short_name: "Scan", url: "/usher/scan", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
         ],
       },
     }),

@@ -6,7 +6,6 @@ import Sheet from "../../components/Sheet";
 import Chip from "../../components/Chip";
 
 const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 };
-const sideLabel = (s) => (s === "bride" ? "Bride’s side" : "Groom’s side");
 const field = "w-full min-h-[52px] rounded-2xl border border-[#0B4D3A]/20 bg-white px-4 text-base focus:outline-none focus:ring-2 focus:ring-[#C9A961]";
 const btn = "w-full min-h-[52px] rounded-2xl font-medium active:scale-[0.98] transition-transform motion-reduce:transition-none";
 
@@ -20,17 +19,16 @@ export default function Attendance() {
   const attendance = useLive("/api/attendance", 20000);
   const guests = useLive("/api/guests", 30000);
   const [tab, setTab] = useState("arrived");
-  const [side, setSide] = useState("all");
   const [q, setQ] = useState("");
   const [undo, setUndo] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const needle = q.trim().toLowerCase();
-  const match = (name, s) => (side === "all" || s === side) && (!needle || name.toLowerCase().includes(needle));
+  const match = (name) => !needle || name.toLowerCase().includes(needle);
 
-  const arrived = useMemo(() => (attendance.data ?? []).filter((c) => match(c.name ?? "", c.side)), [attendance.data, side, needle]);
-  const missing = useMemo(() => (guests.data ?? []).filter((g) => !g.checkedInAt && match(g.name, g.side)), [guests.data, side, needle]);
+  const arrived = useMemo(() => (attendance.data ?? []).filter((c) => match(c.name ?? "")), [attendance.data, needle]);
+  const missing = useMemo(() => (guests.data ?? []).filter((g) => !g.checkedInAt && match(g.name)), [guests.data, needle]);
 
   const arrivedTotal = attendance.data?.length;
   const missingTotal = guests.data?.filter((g) => !g.checkedInAt).length;
@@ -48,7 +46,7 @@ export default function Attendance() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Attendance</h1>
+        <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Reception Attendance</h1>
         <p className="text-sm text-[#12332A]/70">Updates every few seconds while you keep this screen open.</p>
       </div>
 
@@ -65,12 +63,6 @@ export default function Attendance() {
         <Search size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#12332A]/50" />
         <input type="search" inputMode="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" aria-label="Search guests" className={`${field} pl-12`} />
       </div>
-      <div className="flex gap-2 overflow-x-auto" role="group" aria-label="Filter by side">
-        {[["all", "Both sides"], ["bride", "Bride’s side"], ["groom", "Groom’s side"]].map(([v, l]) => (
-          <button key={v} onClick={() => setSide(v)} aria-pressed={side === v}
-                  className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-medium ${side === v ? "bg-[#0B4D3A] text-[#FBF8F1]" : "bg-white shadow-sm"}`}>{l}</button>
-        ))}
-      </div>
 
       {failed && <p role="alert" className="rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">{failed} <button onClick={reloadAll} className="underline">Retry</button></p>}
 
@@ -84,8 +76,7 @@ export default function Attendance() {
               <li key={c.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm">
                 <div className="min-w-0">
                   <p className="truncate font-medium">{c.name}</p>
-                  <p className="text-sm text-[#12332A]/70">{sideLabel(c.side)}, {c.table ? `table ${c.table}` : "no table"}</p>
-                  <p className="text-sm text-[#12332A]/60">{when(c.checkedInAt)}{c.usher ? `, by ${c.usher}` : ""}</p>
+                  <p className="text-sm text-[#12332A]/60">{when(c.checkedInAt)}{c.usher ? ` · by ${c.usher}` : ""}</p>
                 </div>
                 <button onClick={() => { setError(""); setUndo(c); }} className="min-h-[44px] shrink-0 px-2 text-sm text-[#8A1F1F]">Undo</button>
               </li>
@@ -102,7 +93,7 @@ export default function Attendance() {
               <li key={g.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm">
                 <div className="min-w-0">
                   <p className="truncate font-medium">{g.name}</p>
-                  <p className="text-sm text-[#12332A]/70">{sideLabel(g.side)}, {g.table ? `table ${g.table}` : "no table"}</p>
+                  <p className="text-sm text-[#12332A]/60">{g.phone || g.email || "Reception guest"}</p>
                 </div>
                 {!g.invitation ? <Chip>No invitation</Chip> : g.invitation.status === "revoked" ? <Chip tone="bad">Cancelled</Chip> : null}
               </li>

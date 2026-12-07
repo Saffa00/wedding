@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { BarChart3, Home, LayoutGrid, LogOut, Mail, MoreHorizontal, Settings, UserCheck, UserCog, Users, X } from "lucide-react";
+import { BarChart3, Home, LogOut, Mail, MoreHorizontal, QrCode, Settings, UserCheck, UserCog, Users, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import ConnectionStatus from "../../components/ConnectionStatus";
 import InstallBanner from "../../components/InstallBanner";
@@ -13,7 +13,7 @@ const MAIN = [
   { to: "/admin/attendance", label: "Attendance", icon: UserCheck },
 ];
 const MORE = [
-  { to: "/admin/tables", label: "Tables and seating", icon: LayoutGrid },
+  { to: "/usher/scan", label: "QR Scanner", icon: QrCode },
   { to: "/admin/ushers", label: "Usher accounts", icon: UserCog },
   { to: "/admin/reports", label: "Reports", icon: BarChart3 },
   { to: "/admin/settings", label: "Settings", icon: Settings },
@@ -39,7 +39,10 @@ export default function AdminLayout() {
     <div className="min-h-screen bg-[#FBF8F1] text-[#12332A]">
       {/* desktop and large tablet sidebar */}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-[#0B4D3A] p-5 lg:flex">
-        <p className="mb-6 text-3xl text-[#FBF8F1]" style={serif}>Berchelle admin</p>
+        <div className="mb-6">
+          <p className="text-2xl text-[#FBF8F1]" style={serif}>Berchelle Reception</p>
+          <p className="text-xs text-[#C9A961]">Bernard &amp; Michelle</p>
+        </div>
         <nav aria-label="Administrator navigation" className="flex-1 space-y-1">
           {[...MAIN, ...MORE].map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className={sideLink}><Icon size={20} />{label}</NavLink>
@@ -52,7 +55,7 @@ export default function AdminLayout() {
       <div className="lg:pl-64">
         <header className="flex items-center justify-between px-5 pb-2 lg:px-10 lg:pt-6"
                 style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.75rem)" }}>
-          <span className="text-lg text-[#0B4D3A] lg:invisible" style={serif}>Berchelle admin</span>
+          <span className="text-lg text-[#0B4D3A] lg:invisible" style={serif}>Berchelle Reception</span>
           <ConnectionStatus />
         </header>
         <main className="mx-auto max-w-5xl px-5 pb-32 pt-2 lg:px-10 lg:pb-12"><InstallBanner /><Outlet /></main>

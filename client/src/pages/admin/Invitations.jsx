@@ -6,7 +6,6 @@ import Sheet from "../../components/Sheet";
 import Chip from "../../components/Chip";
 
 const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 };
-const sideLabel = (s) => (s === "bride" ? "Bride’s side" : "Groom’s side");
 const field = "w-full min-h-[52px] rounded-2xl border border-[#0B4D3A]/20 bg-white px-4 text-base focus:outline-none focus:ring-2 focus:ring-[#C9A961]";
 const btn = "flex w-full min-h-[52px] items-center justify-center gap-2 rounded-2xl font-medium active:scale-[0.98] transition-transform motion-reduce:transition-none";
 
@@ -44,7 +43,7 @@ function InvitationSheet({ guest, onClose, onChanged }) {
   const liveLink = token ? `${window.location.origin}/i/${token}` : (result?.link || "");
   const shareText = result?.text
     ? result.text.replace(/http[s]?:\/\/[^\s]+/, liveLink)
-    : `You are invited to our wedding!\n\nGuest: ${guest.name}\nYour Invitation & QR Code: ${liveLink}\n\nPlease present this digital invitation or your QR code upon arrival.`;
+    : `You are invited to the Berchelle Reception — celebrating Bernard & Michelle!\n\nGuest: ${guest.name}\nYour Reception Invitation & QR Code: ${liveLink}\n\nPlease present this digital invitation or your QR code at the reception entrance.`;
 
   const copyLink = async () => {
     try {
@@ -68,7 +67,7 @@ function InvitationSheet({ guest, onClose, onChanged }) {
 
   const nativeShare = () => {
     if (typeof navigator.share === "function") {
-      navigator.share({ title: "Wedding invitation", text: shareText, url: liveLink }).catch(() => {});
+      navigator.share({ title: "Berchelle Reception Invitation", text: shareText, url: liveLink }).catch(() => {});
     }
   };
 
@@ -96,7 +95,7 @@ function InvitationSheet({ guest, onClose, onChanged }) {
 
   return (
     <Sheet title={guest.name} onClose={onClose}>
-      <p className="text-sm text-[#12332A]/70">{sideLabel(guest.side)}, {guest.table ? `table ${guest.table}` : "no table yet"}</p>
+      <p className="text-sm text-[#12332A]/70">{guest.phone || guest.email || "Berchelle Reception guest"}</p>
 
       {result ? (
         <section className="mt-4 space-y-3" aria-label="Share invitation">
@@ -105,8 +104,8 @@ function InvitationSheet({ guest, onClose, onChanged }) {
             <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-[#C9A961]/40 bg-white p-4 shadow-sm text-center">
               <img src={result.qr} alt={`QR Code for ${guest.name}`} className="h-48 w-48 rounded-xl border border-[#0B4D3A]/10 shadow-inner" />
               <p className="mt-2 text-sm font-semibold tracking-wider text-[#0B4D3A] uppercase">{result.reference}</p>
-              <p className="text-xs text-[#12332A]/60">Scan with usher app to check in</p>
-              <a href={result.qr} download={`invitation-${result.reference}.png`} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B4D3A] underline">
+              <p className="text-xs text-[#12332A]/60">Scan with usher app at reception entrance</p>
+              <a href={result.qr} download={`reception-pass-${result.reference}.png`} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B4D3A] underline">
                 <Download size={14} /> Download QR Code Image
               </a>
             </div>
@@ -211,8 +210,8 @@ export default function Invitations() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Invitations</h1>
-        <p className="text-sm text-[#12332A]/70">Create a unique QR invitation for each guest and share it.</p>
+        <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Reception Invitations</h1>
+        <p className="text-sm text-[#12332A]/70">Create a unique QR invitation for each reception guest and share it.</p>
       </div>
       <div className="relative">
         <Search size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#12332A]/50" />
@@ -237,7 +236,7 @@ export default function Invitations() {
               <button onClick={() => setOpenId(g.id)} className="flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3 text-left shadow-sm">
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{g.name}</span>
-                  <span className="block text-sm text-[#12332A]/70">{sideLabel(g.side)}, {g.table ? `table ${g.table}` : "no table"}</span>
+                  <span className="block text-sm text-[#12332A]/70">{g.phone || g.email || "Reception guest"}</span>
                 </span>
                 <span className="ml-3 shrink-0">
                   {s === "none" && <Chip>Not created</Chip>}

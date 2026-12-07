@@ -11,7 +11,6 @@ import UsherProfile from "./pages/usher/Profile";
 import AdminLayout from "./pages/admin/AdminLayout";
 import AdminDashboard from "./pages/admin/Dashboard";
 import AdminGuests from "./pages/admin/Guests";
-import AdminTables from "./pages/admin/Tables";
 import AdminInvitations from "./pages/admin/Invitations";
 import InvitationPage from "./pages/InvitationPage";
 import AdminSettings from "./pages/admin/Settings";
@@ -54,7 +53,7 @@ export default function App() {
               <Route path="guests" element={<AdminGuests />} />
               <Route path="invitations" element={<AdminInvitations />} />
               <Route path="attendance" element={<AdminAttendance />} />
-              <Route path="tables" element={<AdminTables />} />
+              <Route path="tables" element={<Navigate to="/admin" replace />} />
               <Route path="ushers" element={<AdminUshers />} />
               <Route path="reports" element={<AdminReports />} />
               <Route path="settings" element={<AdminSettings />} />

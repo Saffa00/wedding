@@ -17,7 +17,6 @@ import { useAuth } from "../../context/AuthContext";
 import { createQrFrameDecoder } from "../../lib/qrDecoder";
 
 const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 };
-const sideLabel = (s) => (s === "bride" ? "Bride’s side" : "Groom’s side");
 const timeOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 function classifyCameraError(err) {
@@ -218,9 +217,7 @@ function LookupSheet({ onClose, onPick }) {
                 {r.reference && <span className="text-xs font-mono font-bold text-[#0B4D3A]">{r.reference}</span>}
               </div>
               <p className="text-xs text-[#12332A]/60 mt-0.5">
-                {sideLabel(r.side)}
-                {r.table ? ` · Table ${r.table}` : " · No table"}
-                {!r.invitationId ? " · No invitation issued" : r.checkedInAt ? " · ✓ Checked in" : ""}
+                {!r.invitationId ? "No invitation issued" : r.checkedInAt ? `✓ Checked in at ${timeOf(r.checkedInAt)}` : "Ready for reception check-in"}
               </p>
             </button>
           ))}
@@ -340,7 +337,7 @@ export default function Scan() {
         code === "revoked"
           ? "This invitation was cancelled. Do not admit this guest."
           : code === "invalid"
-          ? "This QR code is not recognized as a valid Berchelle invitation."
+          ? "This QR code is not recognized as a valid Berchelle Reception invitation."
           : e.message || "Could not verify this QR code."
       );
       setPhase("problem");
@@ -638,7 +635,7 @@ export default function Scan() {
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center">
           {/* Top badge */}
           <div className="absolute top-16 rounded-full bg-black/45 px-3.5 py-1 text-xs font-medium tracking-wide text-[#FBF8F1]/90 backdrop-blur-sm">
-            Real-time QR Scanner
+            Berchelle Reception · Live QR Scanner
           </div>
 
           {/* Framing box */}
@@ -758,17 +755,16 @@ export default function Scan() {
               <h1 className="text-4xl text-[#0B4D3A]" style={serif}>{guest.name}</h1>
               {guest.reference && <span className="font-mono text-sm font-bold text-[#0B4D3A] shrink-0">{guest.reference}</span>}
             </div>
-            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+            <dl className="mt-4 grid grid-cols-1 gap-3 text-sm">
               {[
-                ["Side", sideLabel(guest.side)],
-                ["Table", guest.table ? `Table ${guest.table}` : "Not assigned"],
+                ["Event", "Berchelle Reception · Bernard & Michelle"],
                 [
                   "Status",
                   guest.state === "ready"
-                    ? "Ready for check-in"
+                    ? "Valid invitation · Ready for check-in"
                     : guest.state === "revoked"
                     ? "Cancelled"
-                    : `Checked in at ${timeOf(guest.checkedInAt)}`,
+                    : `Already checked in at ${timeOf(guest.checkedInAt)}`,
                 ],
               ].map(([k, v]) => (
                 <div key={k} className="rounded-2xl bg-white p-3 shadow-sm border border-[#0B4D3A]/5">
@@ -852,8 +848,11 @@ export default function Scan() {
               />
             </svg>
             <h1 className="text-4xl" style={serif}>Welcome, {guest.name}</h1>
-            <p className="text-lg opacity-90">
-              {guest.table ? `Table ${guest.table}` : "No table assigned"}, {sideLabel(guest.side)}
+            <p className="text-base opacity-90">
+              Checked in for Berchelle Reception
+            </p>
+            <p className="text-xs uppercase tracking-widest text-[#C9A961]">
+              Celebrating Bernard &amp; Michelle
             </p>
             <button onClick={scanNext} className={`${btn} mt-6 bg-[#C9A961] text-[#12332A]`}>
               Scan Next Guest

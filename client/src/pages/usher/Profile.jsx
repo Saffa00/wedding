@@ -76,7 +76,7 @@ export default function Profile() {
       <h1 className="text-4xl text-[#0B4D3A]" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 }}>Profile</h1>
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <p className="text-xl font-medium">{profile?.full_name}</p>
-        <p className="mt-1 text-[#12332A]/70">Usher • Check in guests from bride and groom sides.</p>
+        <p className="mt-1 text-[#12332A]/70">Reception Usher • Berchelle Reception (Bernard &amp; Michelle)</p>
         <div className="mt-3"><ConnectionStatus /></div>
       </section>
 

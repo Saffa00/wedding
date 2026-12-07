@@ -246,8 +246,10 @@ const cleanGuest = (b = {}, partial = false) => {
     out.full_name = n;
   }
   if (!partial || "side" in b) {
-    if (!["bride", "groom"].includes(b.side)) return { error: "Choose the bride’s side or the groom’s side." };
-    out.side = b.side;
+    if (b.side !== undefined && b.side !== "" && !["bride", "groom"].includes(b.side)) {
+      return { error: "Invalid guest classification." };
+    }
+    out.side = b.side || "bride";
   }
   if ("phone" in b) {
     const p = String(b.phone ?? "").trim();
@@ -365,7 +367,7 @@ app.post("/api/invitations/:guestId/issue", admin, wrap(async (req, res) => {
     .eq("id", req.params.guestId).single();
   if (!guest) return res.status(404).json({ error: "Guest not found." });
   const settings = await getSettings();
-  if (!settings) return res.status(409).json({ error: "Add the wedding details in Settings before creating invitations." });
+  if (!settings) return res.status(409).json({ error: "Add the reception details in Settings before creating invitations." });
 
   const token = newToken();
   const { data: existing } = await db.from("invitations").select("id, reference").eq("guest_id", guest.id).maybeSingle();
@@ -385,12 +387,12 @@ app.post("/api/invitations/:guestId/issue", admin, wrap(async (req, res) => {
     errorCorrectionLevel: "M",
     color: { dark: "#0B4D3A", light: "#FFFFFF" },
   });
-  const text = `You are invited to the wedding of ${settings.bride_name} & ${settings.groom_name}!\n\nGuest: ${guest.full_name}\nInvitation Link: ${link}\n\nPlease present this digital invitation or your QR code upon arrival.`;
+  const text = `You are invited to the Berchelle Reception — celebrating ${settings.bride_name} & ${settings.groom_name}!\n\nGuest: ${guest.full_name}\nReception Invitation Link: ${link}\n\nPlease present this digital invitation or your QR code at the reception entrance.`;
   let emailed = false;
   if (req.body?.sendEmail && guest.email && resend) {
     await resend.emails.send({
       from: EMAIL_FROM, to: guest.email,
-      subject: `Wedding invitation for ${guest.full_name}`,
+      subject: `Berchelle Reception invitation for ${guest.full_name}`,
       text,
     });
     emailed = true;
@@ -409,7 +411,7 @@ app.post("/api/invitations/:guestId/issue", admin, wrap(async (req, res) => {
         ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(text)}`
         : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`,
       sms: `sms:${guest.phone || ""}?body=${encodeURIComponent(text)}`,
-      mailto: `mailto:${guest.email || ""}?subject=${encodeURIComponent("Wedding invitation")}&body=${encodeURIComponent(text)}`,
+      mailto: `mailto:${guest.email || ""}?subject=${encodeURIComponent("Berchelle Reception invitation")}&body=${encodeURIComponent(text)}`,
     },
   });
 }));
@@ -432,7 +434,7 @@ app.get("/api/public/invitation/:token", publicLimiter, wrap(async (req, res) =>
   const inv = data?.[0];
   if (!inv || inv.status !== "active") return res.status(404).json({ error: "This invitation link is not valid, or it has been replaced or cancelled." });
   const s = await getSettings();
-  if (!s) return res.status(503).json({ error: "The wedding details have not been set up yet." });
+  if (!s) return res.status(503).json({ error: "The reception details have not been set up yet." });
   res.json({
     guestName: inv.guest_name, side: inv.side, table: inv.table_number, reference: inv.reference,
     brideName: s.bride_name, groomName: s.groom_name, eventDate: s.event_date, venue: s.venue, timezone: s.timezone,
@@ -560,7 +562,7 @@ app.put("/api/settings", admin, wrap(async (req, res) => {
   const when = new Date(b.eventDate), zone = String(b.timezone ?? "").trim();
   if (!bride || bride.length > 80 || !groom || groom.length > 80) return res.status(400).json({ error: "Enter both names (up to 80 characters each)." });
   if (!venue || venue.length > 160) return res.status(400).json({ error: "Enter the venue (up to 160 characters)." });
-  if (Number.isNaN(when.getTime())) return res.status(400).json({ error: "Enter a valid wedding date and time." });
+  if (Number.isNaN(when.getTime())) return res.status(400).json({ error: "Enter a valid reception date and time." });
   if (!validZone(zone)) return res.status(400).json({ error: "Choose a valid time zone, for example Africa/Freetown." });
   const { error } = await db.from("wedding_settings").upsert(
     { id: true, bride_name: bride, groom_name: groom, event_date: when.toISOString(), venue, timezone: zone }, { onConflict: "id" });
@@ -568,6 +570,6 @@ app.put("/api/settings", admin, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-app.get("/", (_req, res) => res.json({ service: "Berchelle Check-in API", status: "online", health: "/health" }));
+app.get("/", (_req, res) => res.json({ service: "Berchelle Reception API", status: "online", health: "/health" }));
 app.get("/health", (_req, res) => res.json({ ok: true }));
 app.listen(PORT, "0.0.0.0", () => console.log(`API listening on :${PORT}`));

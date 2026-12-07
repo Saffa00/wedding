@@ -34,7 +34,7 @@ function CredentialShareCard({ creds, onDone }) {
 
   const appUrl = window.location.origin;
   const loginUrl = `${appUrl}/login`;
-  const shareMessage = `Hello ${creds.name}! You have been added as an usher for the Berchelle check-in app.\n\n📲 App Login: ${loginUrl}\n📧 Email: ${creds.email}\n🔑 Temporary Password: ${creds.password}\n\nPlease sign in with these temporary credentials. The app will prompt you to set your own private password immediately upon logging in.`;
+  const shareMessage = `Hello ${creds.name}! You have been added as an usher for the Berchelle Reception check-in app (Celebrating Bernard & Michelle).\n\n📲 App Login: ${loginUrl}\n📧 Email: ${creds.email}\n🔑 Temporary Password: ${creds.password}\n\nPlease sign in with these temporary credentials. The app will prompt you to set your own private password immediately upon logging in.`;
 
   const cleanPhone = phone.replace(/\D/g, "");
   const waAppUrl = cleanPhone
@@ -233,7 +233,7 @@ export default function Ushers() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Usher accounts</h1>
-          <p className="text-sm text-[#12332A]/70">Up to two ushers can scan and check in guests from both sides.</p>
+          <p className="text-sm text-[#12332A]/70">Up to two ushers can scan QR passes and check in reception guests.</p>
         </div>
         {ushers.data && list.length < 2 && (
           <button onClick={() => setSheet("new")} className="flex min-h-[48px] shrink-0 items-center gap-2 rounded-2xl bg-[#0B4D3A] px-4 font-medium text-[#FBF8F1]"><Plus size={20} />Add usher</button>

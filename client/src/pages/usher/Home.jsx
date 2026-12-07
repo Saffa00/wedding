@@ -30,8 +30,7 @@ export function CheckInRow({ row }) {
       <div className="min-w-0">
         <p className="truncate font-medium">{row.guests?.full_name}</p>
         <p className="text-sm text-[#12332A]/60">
-          {row.guests?.side === "bride" ? "Bride’s side" : "Groom’s side"}
-          {row.profiles?.full_name ? `, by ${row.profiles.full_name}` : ""}
+          Reception guest{row.profiles?.full_name ? ` · by ${row.profiles.full_name}` : ""}
         </p>
       </div>
       <time className="ml-3 shrink-0 text-sm text-[#12332A]/70">{timeOf(row.checked_in_at)}</time>
@@ -49,29 +48,32 @@ export default function Home() {
   return (
     <div className="space-y-6">
       <section>
-        <p className="text-[#12332A]/70">{greeting()}</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#C9A961]">
+          Berchelle Reception · Bernard &amp; Michelle
+        </p>
+        <p className="mt-1 text-[#12332A]/70">{greeting()}</p>
         <h1 className="text-4xl text-[#0B4D3A]" style={serif}>{profile.full_name}</h1>
       </section>
 
       <Link to="/usher/scan"
             className="flex min-h-[72px] items-center justify-center gap-3 rounded-3xl bg-[#0B4D3A] text-lg font-medium text-[#FBF8F1] shadow-md active:scale-[0.98] transition-transform motion-reduce:transition-none">
-        <ScanLine size={26} /> Scan invitation
+        <ScanLine size={26} /> Scan reception invitation
       </Link>
       <Link to="/usher/scan?lookup=1"
             className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border-2 border-[#C9A961] font-medium text-[#0B4D3A]">
         <Search size={20} /> Find guest by name
       </Link>
 
-      <section aria-label="Today’s attendance" className="rounded-3xl bg-white p-5 shadow-sm">
+      <section aria-label="Reception attendance" className="rounded-3xl bg-white p-5 shadow-sm">
         {s ? (
           <>
-            <p className="text-[#12332A]/70">Checked in</p>
+            <p className="text-[#12332A]/70">Reception attendance</p>
             <p className="text-5xl text-[#0B4D3A]" style={serif}>{s.checkedIn}<span className="text-2xl text-[#12332A]/50"> of {s.total}</span></p>
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#0B4D3A]/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full rounded-full bg-[#C9A961]" style={{ width: `${pct}%` }} />
             </div>
             <p className="mt-3 text-sm text-[#12332A]/70">
-              {s.yetToArrive} yet to arrive. Bride’s side {s.bride}, groom’s side {s.groom}.
+              {s.yetToArrive} {s.yetToArrive === 1 ? "guest" : "guests"} yet to arrive.
             </p>
           </>
         ) : stats.error ? (

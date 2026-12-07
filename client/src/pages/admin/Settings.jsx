@@ -66,8 +66,8 @@ export default function Settings() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Settings</h1>
-        <p className="text-sm text-[#12332A]/70">These details appear on every guest invitation.</p>
+        <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Reception Settings</h1>
+        <p className="text-sm text-[#12332A]/70">These details appear on every Berchelle Reception invitation.</p>
       </div>
 
       {state === "loading" && <p className="text-[#12332A]/60">Loading</p>}
@@ -77,30 +77,30 @@ export default function Settings() {
         <form onSubmit={save} className="max-w-lg space-y-4 rounded-3xl bg-white p-5 shadow-sm" noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="s-bride" className="mb-1.5 block text-sm font-medium">Bride’s name</label>
-              <input id="s-bride" value={f.brideName} onChange={set("brideName")} autoComplete="off" className={field} />
+              <label htmlFor="s-bride" className="mb-1.5 block text-sm font-medium">Celebrant 1</label>
+              <input id="s-bride" value={f.brideName} onChange={set("brideName")} placeholder="Bernard" autoComplete="off" className={field} />
             </div>
             <div>
-              <label htmlFor="s-groom" className="mb-1.5 block text-sm font-medium">Groom’s name</label>
-              <input id="s-groom" value={f.groomName} onChange={set("groomName")} autoComplete="off" className={field} />
+              <label htmlFor="s-groom" className="mb-1.5 block text-sm font-medium">Celebrant 2</label>
+              <input id="s-groom" value={f.groomName} onChange={set("groomName")} placeholder="Michelle" autoComplete="off" className={field} />
             </div>
           </div>
           <div>
-            <label htmlFor="s-when" className="mb-1.5 block text-sm font-medium">Wedding date and time</label>
+            <label htmlFor="s-when" className="mb-1.5 block text-sm font-medium">Reception date and time</label>
             <input id="s-when" type="datetime-local" value={f.when} onChange={set("when")} className={field} />
           </div>
           <div>
             <label htmlFor="s-zone" className="mb-1.5 block text-sm font-medium">Venue time zone</label>
             <input id="s-zone" list="zones" value={f.timezone} onChange={set("timezone")} autoComplete="off" autoCapitalize="none" className={field} />
             <datalist id="zones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist>
-            <p className="mt-1 text-sm text-[#12332A]/60">Guests anywhere see the time as it is at the venue.</p>
+            <p className="mt-1 text-sm text-[#12332A]/60">Guests anywhere see the time as it is at the reception venue.</p>
           </div>
           <div>
-            <label htmlFor="s-venue" className="mb-1.5 block text-sm font-medium">Venue</label>
+            <label htmlFor="s-venue" className="mb-1.5 block text-sm font-medium">Reception venue</label>
             <input id="s-venue" value={f.venue} onChange={set("venue")} autoComplete="off" className={field} />
           </div>
           {error && <p role="alert" className="rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">{error}</p>}
-          {saved && <p role="status" className="rounded-xl bg-[#0B4D3A]/10 px-4 py-3 text-sm text-[#0B4D3A]">Saved. Invitations now show these details.</p>}
+          {saved && <p role="status" className="rounded-xl bg-[#0B4D3A]/10 px-4 py-3 text-sm text-[#0B4D3A]">Saved. Reception invitations now show these details.</p>}
           <button type="submit" disabled={busy || !complete} className="min-h-[52px] w-full rounded-2xl bg-[#0B4D3A] font-medium text-[#FBF8F1] disabled:opacity-50 active:scale-[0.98] transition-transform motion-reduce:transition-none">
             {busy ? "Saving" : "Save details"}
           </button>

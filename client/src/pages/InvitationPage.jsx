@@ -5,7 +5,6 @@ import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
 
 const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 };
-const sideLabel = (s) => (s === "bride" ? "Bride’s side" : "Groom’s side");
 
 function Message({ title, body, onRetry }) {
   return (
@@ -107,8 +106,8 @@ export default function InvitationPage() {
 
       {/* Top Header Bar */}
       <header className="mx-auto max-w-md flex items-center justify-between pb-4 print:hidden">
-        <span className="text-xl font-bold tracking-widest text-[#0B4D3A]" style={serif}>
-          BERCHELLE
+        <span className="text-base sm:text-lg font-bold tracking-widest text-[#0B4D3A]" style={serif}>
+          BERCHELLE RECEPTION
         </span>
         <Link
           to={profile ? (profile.role === "admin" ? "/admin" : "/usher") : "/login"}
@@ -153,9 +152,10 @@ export default function InvitationPage() {
 
       <article className="mx-auto max-w-md rounded-[2rem] border border-[#C9A961] bg-white p-1.5 shadow-[0_10px_40px_rgba(11,77,58,0.10)] print:shadow-none">
         <div className="rounded-[1.6rem] border border-[#C9A961]/50 px-6 py-10 text-center">
-          <p className="text-[#12332A]/70">You are invited to the wedding of</p>
-          <h1 className="mt-3 text-5xl leading-tight text-[#0B4D3A]" style={serif}>
-            {d.brideName}<span className="block text-3xl text-[#C9A961]">and</span>{d.groomName}
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#C9A961]">Berchelle Reception</p>
+          <p className="mt-2 text-[#12332A]/75">Wedding Reception – Celebrating</p>
+          <h1 className="mt-2 text-5xl leading-tight text-[#0B4D3A]" style={serif}>
+            {d.brideName || "Bernard"}<span className="block text-3xl text-[#C9A961]">&amp;</span>{d.groomName || "Michelle"}
           </h1>
           <p className="mt-6 text-lg">{date}</p>
           <p className="text-[#12332A]/80">{time}</p>
@@ -163,12 +163,12 @@ export default function InvitationPage() {
 
           <hr className="mx-auto my-8 w-16 border-[#C9A961]" />
 
-          <p className="text-[#12332A]/70">Invitation for</p>
+          <p className="text-[#12332A]/70">Reception invitation for</p>
           <p className="mt-1 text-3xl text-[#0B4D3A]" style={serif}>{d.guestName}</p>
-          <p className="mt-1 text-[#12332A]/80">{sideLabel(d.side)}, {d.table ? `table ${d.table}` : "table to be confirmed"}</p>
+          <p className="mt-1 text-sm text-[#12332A]/70">Admit One · Reception Guest</p>
 
-          <img src={d.qr} alt={`Entry QR code for ${d.guestName}`} width="192" height="192" className="mx-auto mt-6 h-48 w-48 rounded-2xl border border-[#0B4D3A]/10" />
-          <p className="mt-3 text-sm text-[#12332A]/70">Show this code at the entrance</p>
+          <img src={d.qr} alt={`Reception QR code for ${d.guestName}`} width="192" height="192" className="mx-auto mt-6 h-48 w-48 rounded-2xl border border-[#0B4D3A]/10" />
+          <p className="mt-3 text-sm text-[#12332A]/70">Show this QR code at the reception entrance</p>
           <p className="mt-1 text-sm font-medium tracking-wide">{d.reference}</p>
         </div>
       </article>
@@ -177,7 +177,7 @@ export default function InvitationPage() {
         <button onClick={() => window.print()} className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4D3A] font-medium text-[#FBF8F1]">
           <Printer size={20} />Print or save as PDF
         </button>
-        <a href={d.qr} download={`invitation-${d.reference}.png`} className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#C9A961] font-medium text-[#0B4D3A]">
+        <a href={d.qr} download={`reception-pass-${d.reference}.png`} className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#C9A961] font-medium text-[#0B4D3A]">
           <Download size={20} />Save QR code image
         </a>
 
@@ -185,11 +185,11 @@ export default function InvitationPage() {
         <div className="rounded-2xl border border-[#C9A961]/30 bg-white/70 p-4 text-center text-xs text-[#12332A]/70 space-y-1">
           <p className="font-semibold text-[#0B4D3A]">Using on iPhone or Android?</p>
           <p>
-            Tap the browser <strong>Share</strong> button and choose <strong>"Add to Home Screen"</strong> to open Berchelle as a standalone app icon.
+            Tap the browser <strong>Share</strong> button and choose <strong>"Add to Home Screen"</strong> to open Berchelle Reception as a standalone app icon.
           </p>
         </div>
 
-        <p className="text-center text-sm text-[#12332A]/60">Keep this page or a screenshot of the QR code ready on the day. The guest list is checked at the door.</p>
+        <p className="text-center text-sm text-[#12332A]/60">Keep this reception pass or a screenshot of the QR code ready on arrival. The guest list is checked at the entrance.</p>
       </div>
     </main>
   );

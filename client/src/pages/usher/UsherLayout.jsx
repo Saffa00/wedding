@@ -19,7 +19,7 @@ export default function UsherLayout() {
           className="text-xl text-[#0B4D3A]"
           style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 }}
         >
-          Guest Check-in
+          Berchelle Reception
         </span>
         <ConnectionStatus />
       </header>

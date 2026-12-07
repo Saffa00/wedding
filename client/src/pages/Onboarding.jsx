@@ -59,18 +59,14 @@ const RingsArt = () => (
   </svg>
 );
 
-const TableArt = () => (
+const PassArt = () => (
   <svg viewBox="0 0 200 140" className="w-56 h-40" aria-hidden="true">
-    <circle cx="100" cy="70" r="30" fill="none" stroke={EMERALD} strokeWidth="6" />
-    {[0, 60, 120, 180, 240, 300].map((a) => (
-      <circle
-        key={a}
-        cx={100 + 52 * Math.cos((a * Math.PI) / 180)}
-        cy={70 + 52 * Math.sin((a * Math.PI) / 180)}
-        r="9"
-        fill={GOLD}
-      />
-    ))}
+    <rect x="44" y="22" width="112" height="96" rx="16" fill="none" stroke={EMERALD} strokeWidth="5" />
+    <rect x="54" y="32" width="92" height="76" rx="10" fill="none" stroke={GOLD} strokeWidth="2.5" />
+    <rect x="82" y="48" width="14" height="14" fill={EMERALD} />
+    <rect x="104" y="48" width="14" height="14" fill={EMERALD} />
+    <rect x="82" y="70" width="14" height="14" fill={EMERALD} />
+    <rect x="106" y="72" width="10" height="10" fill={GOLD} />
   </svg>
 );
 
@@ -94,18 +90,18 @@ const ScanArt = () => (
 const SLIDES = [
   {
     Art: RingsArt,
-    title: "Welcome to the celebration",
-    body: "Manage your guest list and track arrivals from one place.",
+    title: "Berchelle Reception",
+    body: "Wedding Reception – Celebrating Bernard & Michelle. Manage your reception guest list and track arrivals from one place.",
   },
   {
-    Art: TableArt,
-    title: "Invite and seat every guest",
-    body: "Create a unique QR invitation for each guest and assign their table.",
+    Art: PassArt,
+    title: "Send QR reception passes",
+    body: "Create a unique QR invitation for each reception guest and share it directly via WhatsApp.",
   },
   {
     Art: ScanArt,
     title: "Verify guests at the door",
-    body: "Scan an invitation to confirm attendance in seconds. We ask for camera access only when you open the scanner.",
+    body: "Scan an invitation in real time to confirm reception entry in seconds. We ask for camera access only when you open the scanner.",
   },
 ];
 

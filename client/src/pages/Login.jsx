@@ -48,10 +48,16 @@ export default function Login() {
     >
       <form onSubmit={submit} className="mx-auto w-full max-w-sm space-y-5" noValidate>
         <header className="text-center mb-4">
-          <h1 className="text-4xl text-[#0B4D3A]" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 }}>
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#C9A961]">
+            Berchelle Reception
+          </p>
+          <h1 className="mt-1 text-4xl text-[#0B4D3A]" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 }}>
             Staff sign in
           </h1>
-          <p className="mt-2 text-[#12332A]/70">Administrators and ushers only.</p>
+          <p className="mt-1.5 text-sm text-[#12332A]/70">
+            Wedding Reception – Celebrating Bernard &amp; Michelle
+          </p>
+          <p className="mt-0.5 text-xs text-[#12332A]/55">Administrators and ushers only.</p>
         </header>
 
         {!isSupabaseConfigured && (
