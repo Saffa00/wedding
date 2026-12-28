@@ -1,6 +1,13 @@
 import { supabase } from "./supabase";
 
-const BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+const DEFAULT_API_URL = "https://berchelle-api.onrender.com";
+const isLocalHost = (u = "") => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(u);
+const browserIsLocal =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" || window.location.hostname === "[::1]");
+
+const envBase = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+const BASE = !browserIsLocal && (!envBase || isLocalHost(envBase)) ? DEFAULT_API_URL : envBase || DEFAULT_API_URL;
 
 export class ApiError extends Error {
   constructor(message, status, body) {
