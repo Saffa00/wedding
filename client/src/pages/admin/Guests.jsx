@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Plus, QrCode, Search, Trash2, Users } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import Sheet from "../../components/Sheet";
 import Chip from "../../components/Chip";
 import { api } from "../../lib/api";
@@ -9,150 +10,291 @@ const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 
 const field = "w-full min-h-[52px] rounded-2xl border border-[#0B4D3A]/20 bg-white px-4 text-base focus:outline-none focus:ring-2 focus:ring-[#C9A961]";
 const btn = "w-full min-h-[52px] rounded-2xl font-medium active:scale-[0.98] transition-transform motion-reduce:transition-none";
 
-function GuestSheet({ guest, onClose, onSaved }) {
-  const [f, setF] = useState({
-    name: guest?.name ?? "",
-    phone: guest?.phone ?? "",
-    email: guest?.email ?? "",
-  });
+function FamilySheet({ family, onClose, onSaved }) {
+  const [familyName, setFamilyName] = useState(family?.familyName ?? "");
+  const [members, setMembers] = useState(
+    family?.members?.length
+      ? family.members.map((m) => ({
+          id: m.id,
+          fullName: m.fullName,
+          attendanceStatus: m.attendanceStatus,
+        }))
+      : [{ id: null, fullName: "", attendanceStatus: "absent" }]
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+
+  const updateMember = (idx, value) => {
+    setMembers((prev) => prev.map((m, i) => (i === idx ? { ...m, fullName: value } : m)));
+  };
+
+  const addMemberRow = () => {
+    setMembers((prev) => [...prev, { id: null, fullName: "", attendanceStatus: "absent" }]);
+  };
+
+  const removeMemberRow = (idx) => {
+    setMembers((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
+
+  const validMembers = members.filter((m) => m.fullName.trim().length > 0);
 
   const save = async (e) => {
     e.preventDefault();
-    setBusy(true); setError("");
+    if (!familyName.trim()) return setError("Enter a family or household name.");
+    if (!validMembers.length) return setError("Add at least one family member.");
+    setBusy(true);
+    setError("");
     try {
-      await api(guest ? `/api/guests/${guest.id}` : "/api/guests", {
-        method: guest ? "PATCH" : "POST",
+      const saved = await api(family ? `/api/families/${family.id}` : "/api/families", {
+        method: family ? "PATCH" : "POST",
         body: {
-          name: f.name,
-          phone: f.phone,
-          email: f.email,
-          // Preserve existing DB compatibility while hiding ceremony classification from UI
-          side: guest?.side || "bride",
+          familyName: familyName.trim(),
+          members: validMembers.map((m) => ({ id: m.id, fullName: m.fullName.trim() })),
         },
       });
-      onSaved();
-    } catch (err) { setError(err.message); } finally { setBusy(false); }
+      onSaved(saved);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const remove = async () => {
-    setBusy(true); setError("");
-    try { await api(`/api/guests/${guest.id}`, { method: "DELETE" }); onSaved(); }
-    catch (err) { setError(err.message); setConfirmDelete(false); } finally { setBusy(false); }
+  const removeFamily = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/families/${family.id}`, { method: "DELETE" });
+      onSaved(null);
+    } catch (err) {
+      setError(err.message);
+      setConfirmDelete(false);
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (confirmDelete) {
     return (
-      <Sheet title="Delete guest" onClose={onClose}>
+      <Sheet title="Delete family" onClose={onClose}>
         <p className="text-[#12332A]/80">
-          Delete {guest.name}? Their reception invitation will stop working{guest.checkedInAt ? " and their check-in record will be removed" : ""}. This cannot be undone.
+          Delete <strong>{family.familyName}</strong> and all {family.registeredCount} registered members? Their family QR code will stop working immediately. This cannot be undone.
         </p>
         <div className="mt-5 space-y-3">
-          <button onClick={remove} disabled={busy} className={`${btn} bg-[#8A1F1F] text-white disabled:opacity-60`}>{busy ? "Deleting" : "Delete guest"}</button>
-          <button onClick={() => setConfirmDelete(false)} className={`${btn} text-[#0B4D3A]`}>Keep guest</button>
+          <button onClick={removeFamily} disabled={busy} className={`${btn} bg-[#8A1F1F] text-white disabled:opacity-60`}>
+            {busy ? "Deleting..." : "Delete family"}
+          </button>
+          <button onClick={() => setConfirmDelete(false)} className={`${btn} text-[#0B4D3A]`}>
+            Keep family
+          </button>
         </div>
       </Sheet>
     );
   }
 
   return (
-    <Sheet title={guest ? "Edit guest" : "Add reception guest"} onClose={onClose}>
+    <Sheet title={family ? "Edit family" : "Register family"} onClose={onClose}>
       <form onSubmit={save} className="space-y-4" noValidate>
         <div>
-          <label htmlFor="g-name" className="mb-1.5 block text-sm font-medium">Full name</label>
-          <input id="g-name" value={f.name} onChange={set("name")} autoComplete="off" autoCapitalize="words" className={field} />
+          <label htmlFor="fam-name" className="mb-1.5 block text-sm font-medium">
+            Family / Household name
+          </label>
+          <input
+            id="fam-name"
+            value={familyName}
+            onChange={(e) => setFamilyName(e.target.value)}
+            placeholder="e.g. KOSIA FAMILY"
+            autoComplete="off"
+            autoCapitalize="words"
+            className={field}
+          />
         </div>
-        <div>
-          <label htmlFor="g-phone" className="mb-1.5 block text-sm font-medium">Phone for WhatsApp and SMS (optional)</label>
-          <input id="g-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="+232 76 000000" value={f.phone} onChange={set("phone")} className={field} />
+
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">
+              Family members ({validMembers.length})
+            </span>
+            <button
+              type="button"
+              onClick={addMemberRow}
+              className="inline-flex items-center gap-1 rounded-xl bg-[#0B4D3A]/10 px-3 py-1.5 text-xs font-semibold text-[#0B4D3A]"
+            >
+              <Plus size={14} /> Add member
+            </button>
+          </div>
+
+          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            {members.map((m, idx) => {
+              const isPresent = m.attendanceStatus === "present";
+              return (
+                <div key={m.id || `row-${idx}`} className="flex items-center gap-2">
+                  <span className="w-6 shrink-0 text-center text-xs font-semibold text-[#12332A]/50">
+                    {idx + 1}.
+                  </span>
+                  <input
+                    value={m.fullName}
+                    onChange={(e) => updateMember(idx, e.target.value)}
+                    placeholder={`Member ${idx + 1} full name`}
+                    aria-label={`Member ${idx + 1} full name`}
+                    autoComplete="off"
+                    autoCapitalize="words"
+                    className={field}
+                  />
+                  {members.length > 1 && !isPresent && (
+                    <button
+                      type="button"
+                      onClick={() => removeMemberRow(idx)}
+                      aria-label={`Remove member ${idx + 1}`}
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[#8A1F1F] hover:bg-[#FBEAEA]"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
-        <div>
-          <label htmlFor="g-email" className="mb-1.5 block text-sm font-medium">Email (optional)</label>
-          <input id="g-email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" value={f.email} onChange={set("email")} className={field} />
-        </div>
+
         {error && <p role="alert" className="rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">{error}</p>}
-        <button type="submit" disabled={busy || !f.name.trim()} className={`${btn} bg-[#0B4D3A] text-[#FBF8F1] disabled:opacity-50`}>
-          {busy ? "Saving" : guest ? "Save changes" : "Add guest"}
+
+        <button
+          type="submit"
+          disabled={busy || !familyName.trim() || !validMembers.length}
+          className={`${btn} bg-[#0B4D3A] text-[#FBF8F1] disabled:opacity-50`}
+        >
+          {busy ? "Saving..." : family ? "Save family changes" : "Save family & generate QR"}
         </button>
-        {guest && <button type="button" onClick={() => setConfirmDelete(true)} className={`${btn} text-[#8A1F1F]`}>Delete guest</button>}
+
+        {family && (
+          <button type="button" onClick={() => setConfirmDelete(true)} className={`${btn} text-[#8A1F1F]`}>
+            Delete family
+          </button>
+        )}
       </form>
     </Sheet>
   );
 }
 
 export default function Guests() {
-  const guests = useLive("/api/guests", 60000);
+  const navigate = useNavigate();
+  const families = useLive("/api/families", 60000);
   const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [sheet, setSheet] = useState(null); // null | "new" | guest
+  const [sheet, setSheet] = useState(null); // null | "new" | family
+
+  const all = families.data ?? [];
+  const totalMembers = useMemo(() => all.reduce((n, f) => n + f.registeredCount, 0), [all]);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return (guests.data ?? []).filter((g) => {
-      if (needle && !g.name.toLowerCase().includes(needle)) return false;
-      if (statusFilter === "checked") return !!g.checkedInAt;
-      if (statusFilter === "waiting") return !g.checkedInAt;
-      return true;
-    });
-  }, [guests.data, q, statusFilter]);
+    if (!needle) return all;
+    return all.filter(
+      (f) =>
+        f.familyName.toLowerCase().includes(needle) ||
+        f.members.some((m) => m.fullName.toLowerCase().includes(needle))
+    );
+  }, [all, q]);
 
-  const saved = () => { setSheet(null); guests.reload(); };
-  const filters = [["all", "All"], ["checked", "Checked in"], ["waiting", "Yet to arrive"]];
+  const saved = (savedFamily) => {
+    const wasNew = sheet === "new";
+    setSheet(null);
+    families.reload();
+    if (wasNew && savedFamily?.id) {
+      navigate(`/admin/qr?family=${savedFamily.id}`);
+    }
+  };
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Reception Guests</h1>
-          {guests.data && <p className="text-sm text-[#12332A]/70">{guests.data.length} invited</p>}
+          <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Families &amp; Guests</h1>
+          {families.data && (
+            <p className="text-sm text-[#12332A]/70">
+              {all.length} {all.length === 1 ? "family" : "families"} · {totalMembers} registered members
+            </p>
+          )}
         </div>
-        <button onClick={() => setSheet("new")} className="flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#0B4D3A] px-4 font-medium text-[#FBF8F1]"><Plus size={20} />Add guest</button>
+        <button
+          onClick={() => setSheet("new")}
+          className="flex min-h-[48px] shrink-0 items-center gap-2 rounded-2xl bg-[#0B4D3A] px-4 font-medium text-[#FBF8F1]"
+        >
+          <Plus size={20} /> Add family
+        </button>
       </div>
 
       <div className="relative">
         <Search size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#12332A]/50" />
-        <input type="search" inputMode="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" aria-label="Search guests" className={`${field} pl-12`} />
-      </div>
-      <div className="flex gap-2 overflow-x-auto" role="group" aria-label="Filter guests by arrival">
-        {filters.map(([v, l]) => (
-          <button key={v} onClick={() => setStatusFilter(v)} aria-pressed={statusFilter === v}
-                  className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-medium ${statusFilter === v ? "bg-[#0B4D3A] text-[#FBF8F1]" : "bg-white shadow-sm"}`}>{l}</button>
-        ))}
+        <input
+          type="search"
+          inputMode="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search by family or member name"
+          aria-label="Search families or members"
+          className={`${field} pl-12`}
+        />
       </div>
 
-      {guests.error && <p role="alert" className="rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">{guests.error} <button onClick={guests.reload} className="underline">Retry</button></p>}
+      {families.error && (
+        <p role="alert" className="rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">
+          {families.error} <button onClick={families.reload} className="underline">Retry</button>
+        </p>
+      )}
 
-      {guests.data && !guests.data.length && (
-        <div className="rounded-3xl bg-white p-6 text-center shadow-sm">
-          <p className="text-xl" style={serif}>No guests yet</p>
-          <p className="mt-1 text-[#12332A]/70">Add the first guest to start building your reception list.</p>
+      {families.data && !all.length && (
+        <div className="rounded-3xl bg-white p-6 text-center shadow-sm space-y-2">
+          <Users size={32} className="mx-auto text-[#C9A961]" />
+          <p className="text-xl text-[#0B4D3A]" style={serif}>No families registered yet</p>
+          <p className="text-sm text-[#12332A]/70">
+            Register a family (e.g. KOSIA FAMILY) and add all its members to generate one unique QR code for the whole family.
+          </p>
         </div>
       )}
-      {guests.data?.length > 0 && !list.length && <p className="py-8 text-center text-[#12332A]/60">No guests match your search.</p>}
 
-      <ul className="grid gap-2 lg:grid-cols-2">
-        {list.map((g) => (
-          <li key={g.id}>
-            <button onClick={() => setSheet(g)} className="w-full rounded-2xl bg-white px-4 py-3 text-left shadow-sm">
-              <span className="block font-medium">{g.name}</span>
-              {(g.phone || g.email) && (
-                <span className="block text-sm text-[#12332A]/70">{g.phone || g.email}</span>
-              )}
-              <span className="mt-2 flex flex-wrap gap-1.5">
-                {!g.invitation && <Chip>No invitation</Chip>}
-                {g.invitation?.status === "active" && <Chip tone="warn">Invitation issued</Chip>}
-                {g.invitation?.status === "revoked" && <Chip tone="bad">Invitation cancelled</Chip>}
-                {g.checkedInAt && <Chip tone="good">Checked in</Chip>}
-              </span>
-            </button>
+      {all.length > 0 && !list.length && (
+        <p className="py-8 text-center text-[#12332A]/60">No families or members match your search.</p>
+      )}
+
+      <ul className="grid gap-3 lg:grid-cols-2">
+        {list.map((f) => (
+          <li key={f.id} className="rounded-2xl bg-white p-4 shadow-sm border border-[#0B4D3A]/5 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <button onClick={() => setSheet(f)} className="text-left min-w-0 flex-1">
+                <p className="text-xl text-[#0B4D3A] truncate" style={serif}>{f.familyName}</p>
+                <p className="text-xs text-[#12332A]/70">
+                  Registered: {f.registeredCount} · Present: {f.presentCount} · Absent: {f.absentCount}
+                </p>
+              </button>
+              <button
+                onClick={() => navigate(`/admin/qr?family=${f.id}`)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4D3A]/10 px-3 py-2 text-xs font-semibold text-[#0B4D3A] shrink-0"
+              >
+                <QrCode size={15} /> QR Code
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {f.qrStatus === "revoked" ? <Chip tone="bad">QR Revoked</Chip> : <Chip tone="good">QR Active</Chip>}
+              {f.presentCount > 0 && <Chip tone="warn">{f.presentCount}/{f.registeredCount} arrived</Chip>}
+            </div>
+
+            <p className="text-xs text-[#12332A]/65 line-clamp-2">
+              {f.members.map((m) => m.fullName).join(", ")}
+            </p>
           </li>
         ))}
       </ul>
 
-      {sheet && <GuestSheet guest={sheet === "new" ? null : sheet} onClose={() => setSheet(null)} onSaved={saved} />}
+      {sheet && (
+        <FamilySheet
+          family={sheet === "new" ? null : sheet}
+          onClose={() => setSheet(null)}
+          onSaved={saved}
+        />
+      )}
     </div>
   );
 }

@@ -148,7 +148,7 @@ function useOnline() {
   return on;
 }
 
-/* ---------- manual guest lookup sheet (non-image fallback) ---------- */
+/* ---------- manual family lookup sheet ---------- */
 function LookupSheet({ onClose, onPick }) {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState([]);
@@ -162,7 +162,7 @@ function LookupSheet({ onClose, onPick }) {
     }
     const t = setTimeout(async () => {
       try {
-        setRows(await api(`/api/guests/search?q=${encodeURIComponent(q.trim())}`));
+        setRows(await api(`/api/families/search?q=${encodeURIComponent(q.trim())}`));
         setMsg("");
       } catch (e) {
         setRows([]);
@@ -179,12 +179,12 @@ function LookupSheet({ onClose, onPick }) {
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1.25rem)" }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
-        aria-label="Find guest by name or reference"
+        aria-label="Find family or member"
       >
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h2 className="text-2xl text-[#0B4D3A]" style={serif}>Find a guest</h2>
-            <p className="text-xs text-[#12332A]/60">Search by name or reference code (e.g. WED-...)</p>
+            <h2 className="text-2xl text-[#0B4D3A]" style={serif}>Find a family</h2>
+            <p className="text-xs text-[#12332A]/60">Search by family name or member name</p>
           </div>
           <button onClick={onClose} aria-label="Close" className="h-11 w-11 grid place-items-center text-[#12332A]/70">
             <X size={22} />
@@ -197,27 +197,28 @@ function LookupSheet({ onClose, onPick }) {
           autoComplete="off"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Type guest name or WED-..."
+          placeholder="Type family or member name..."
           className="w-full min-h-[52px] rounded-2xl border border-[#0B4D3A]/20 bg-white px-4 text-base text-[#12332A] outline-none focus:ring-2 focus:ring-[#C9A961]"
         />
         {msg && <p className="mt-2 text-xs text-[#8A1F1F]">{msg}</p>}
         <div className="mt-3 flex-1 overflow-y-auto space-y-2">
           {rows.length === 0 && q.trim().length >= 2 && !msg && (
-            <p className="text-center text-sm text-[#12332A]/50 py-6">No guests found</p>
+            <p className="text-center text-sm text-[#12332A]/50 py-6">No families found</p>
           )}
-          {rows.map((r) => (
+          {rows.map((f) => (
             <button
-              key={r.invitationId || r.guestId || r.reference}
-              disabled={!r.invitationId}
-              onClick={() => onPick(r)}
-              className="w-full text-left rounded-2xl bg-white border border-[#0B4D3A]/10 px-4 py-3 shadow-sm disabled:opacity-50 active:bg-[#FFF4D6] transition-colors"
+              key={f.id}
+              onClick={() => onPick(f)}
+              className="w-full text-left rounded-2xl bg-white border border-[#0B4D3A]/10 px-4 py-3 shadow-sm active:bg-[#FFF4D6] transition-colors"
             >
               <div className="flex items-center justify-between">
-                <p className="font-semibold text-[#12332A]">{r.name}</p>
-                {r.reference && <span className="text-xs font-mono font-bold text-[#0B4D3A]">{r.reference}</span>}
+                <p className="font-semibold text-[#0B4D3A]">{f.familyName}</p>
+                <span className="text-xs font-medium text-[#12332A]/70">
+                  {f.presentCount}/{f.registeredCount} present
+                </span>
               </div>
-              <p className="text-xs text-[#12332A]/60 mt-0.5">
-                {!r.invitationId ? "No invitation issued" : r.checkedInAt ? `✓ Checked in at ${timeOf(r.checkedInAt)}` : "Ready for reception check-in"}
+              <p className="text-xs text-[#12332A]/60 mt-0.5 truncate">
+                {f.members.map((m) => m.fullName).join(", ")}
               </p>
             </button>
           ))}
@@ -254,7 +255,9 @@ export default function Scan() {
   const [currentDeviceId, setCurrentDeviceId] = useState(null);
 
   const [phase, setPhase] = useState("scan"); // scan | checking | review | confirming | success | problem
-  const [guest, setGuest] = useState(null);
+  const [family, setFamily] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [checkInResult, setCheckInResult] = useState(null);
   const [problem, setProblem] = useState("");
   const [lookupOpen, setLookupOpen] = useState(() => params.get("lookup") === "1");
 
@@ -306,7 +309,7 @@ export default function Scan() {
     navigate(profile?.role === "admin" ? "/admin" : "/usher");
   }, [navigate, profile?.role, stopCamera]);
 
-  /* ---- Verify detected QR token with backend ---- */
+  /* ---- Verify detected family QR token with backend ---- */
   const onDecode = useCallback(async (rawToken) => {
     if (lockedRef.current || !mountedRef.current) return;
     const token = String(rawToken || "").trim();
@@ -320,24 +323,18 @@ export default function Scan() {
     try {
       const r = await api("/api/scan/verify", { method: "POST", body: { token } });
       if (!mountedRef.current) return;
-      setGuest({
-        name: r.guest_name,
-        side: r.side,
-        table: r.table_number,
-        reference: r.reference,
-        state: r.result === "ready" ? "ready" : "already",
-        checkedInAt: r.checked_in_at,
-        token,
-      });
+      setFamily({ ...r.family, token });
+      setSelectedIds([]);
+      setCheckInResult(null);
       setPhase("review");
     } catch (e) {
       if (!mountedRef.current) return;
       const code = e.body?.result;
       setProblem(
         code === "revoked"
-          ? "This invitation was cancelled. Do not admit this guest."
+          ? "This family QR code was revoked. Do not admit."
           : code === "invalid"
-          ? "This QR code is not recognized as a valid Berchelle Reception invitation."
+          ? "This QR code is not recognized as a valid Berchelle Reception family pass."
           : e.message || "Could not verify this QR code."
       );
       setPhase("problem");
@@ -551,7 +548,9 @@ export default function Scan() {
       clearTimeout(successTimerRef.current);
       successTimerRef.current = null;
     }
-    setGuest(null);
+    setFamily(null);
+    setSelectedIds([]);
+    setCheckInResult(null);
     setProblem("");
     lockedRef.current = false;
     setPhase("scan");
@@ -570,36 +569,40 @@ export default function Scan() {
     }
   };
 
-  const pick = (r) => {
+  const pick = (fam) => {
     setLookupOpen(false);
     lockedRef.current = true;
-    setGuest({
-      name: r.name,
-      side: r.side,
-      table: r.table,
-      reference: r.reference,
-      invitationId: r.invitationId,
-      state: r.status === "revoked" ? "revoked" : r.checkedInAt ? "already" : "ready",
-      checkedInAt: r.checkedInAt,
-    });
+    setFamily(fam);
+    setSelectedIds([]);
+    setCheckInResult(null);
     setPhase("review");
   };
 
+  const toggleMember = (memberId) => {
+    setSelectedIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
+    );
+  };
+
   const confirm = async () => {
+    if (!selectedIds.length) return;
     setPhase("confirming");
-    const byToken = !!guest.token;
+    const byToken = !!family?.token;
     try {
-      await api(byToken ? "/api/scan/check-in" : "/api/scan/check-in-manual", {
+      const res = await api(byToken ? "/api/scan/check-in" : "/api/scan/check-in-manual", {
         method: "POST",
-        body: byToken ? { token: guest.token } : { invitationId: guest.invitationId },
+        body: byToken
+          ? { token: family.token, memberIds: selectedIds }
+          : { familyId: family.id, memberIds: selectedIds },
       });
       navigator.vibrate?.([40, 60, 40]);
+      setCheckInResult(res);
       setPhase("success");
-      successTimerRef.current = setTimeout(scanNext, 2600);
+      successTimerRef.current = setTimeout(scanNext, 3000);
     } catch (e) {
       setProblem(
         e.body?.result === "revoked"
-          ? "This invitation was cancelled. Do not admit this guest."
+          ? "This family QR code was revoked. Do not admit."
           : e.message || "Check-in failed."
       );
       setPhase("problem");
@@ -711,7 +714,7 @@ export default function Scan() {
             className="min-h-[48px] px-6 rounded-full bg-[#FBF8F1]/95 text-[#0B4D3A] text-sm font-semibold flex items-center gap-2 shadow-lg backdrop-blur active:scale-95 transition-transform"
           >
             <Search size={18} />
-            Find Guest by Name
+            Find Family
           </button>
         </div>
       )}
@@ -755,69 +758,126 @@ export default function Scan() {
         </div>
       )}
 
-      {/* Guest verification bottom sheet */}
-      {(phase === "review" || phase === "confirming") && guest && (
-        <div className="absolute inset-0 z-30 flex flex-col justify-end bg-black/60">
-          <div
-            className="rounded-t-3xl bg-[#FBF8F1] p-6 text-[#12332A] shadow-2xl"
-            style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1.5rem)" }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h1 className="text-4xl text-[#0B4D3A]" style={serif}>{guest.name}</h1>
-              {guest.reference && <span className="font-mono text-sm font-bold text-[#0B4D3A] shrink-0">{guest.reference}</span>}
-            </div>
-            <dl className="mt-4 grid grid-cols-1 gap-3 text-sm">
-              {[
-                ["Event", "Berchelle Reception · Bernard & Michelle"],
-                [
-                  "Status",
-                  guest.state === "ready"
-                    ? "Valid invitation · Ready for check-in"
-                    : guest.state === "revoked"
-                    ? "Cancelled"
-                    : `Already checked in at ${timeOf(guest.checkedInAt)}`,
-                ],
-              ].map(([k, v]) => (
-                <div key={k} className="rounded-2xl bg-white p-3 shadow-sm border border-[#0B4D3A]/5">
-                  <dt className="text-xs text-[#12332A]/60">{k}</dt>
-                  <dd className="mt-0.5 text-base font-semibold">{v}</dd>
+      {/* Family attendance bottom sheet */}
+      {(phase === "review" || phase === "confirming") && family && (() => {
+        const total = family.members.length;
+        const alreadyPresent = family.members.filter((m) => m.attendanceStatus === "present").length;
+        const presentNow = alreadyPresent + selectedIds.length;
+        const absentNow = Math.max(0, total - presentNow);
+        const allCheckedIn = alreadyPresent === total && total > 0;
+
+        return (
+          <div className="absolute inset-0 z-30 flex flex-col justify-end bg-black/65">
+            <div
+              className="max-h-[88vh] flex flex-col rounded-t-3xl bg-[#FBF8F1] p-5 text-[#12332A] shadow-2xl"
+              style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1.25rem)" }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-widest text-[#C9A961]">
+                    Berchelle Reception · Family Pass
+                  </p>
+                  <h1 className="text-3xl text-[#0B4D3A]" style={serif}>{family.familyName}</h1>
+                  <p className="text-xs text-[#12332A]/70 mt-0.5">
+                    Total Registered Members: <strong>{total}</strong>
+                  </p>
                 </div>
-              ))}
-            </dl>
-            {guest.state === "already" && (
-              <p role="alert" className="mt-4 rounded-xl bg-[#FFF4D6] px-4 py-3 text-xs text-[#6B4E00] font-medium">
-                This guest has already been checked in. Do not admit a duplicate QR code.
-              </p>
-            )}
-            {guest.state === "revoked" && (
-              <p role="alert" className="mt-4 rounded-xl bg-[#FBEAEA] px-4 py-3 text-xs text-[#8A1F1F] font-medium">
-                This invitation was cancelled. Do not admit this guest.
-              </p>
-            )}
-            <div className="mt-5 space-y-2">
-              {guest.state === "ready" && (
-                <button
-                  onClick={confirm}
-                  disabled={phase === "confirming"}
-                  className={`${btn} bg-[#0B4D3A] text-[#FBF8F1] disabled:opacity-60 shadow-lg`}
-                >
-                  {phase === "confirming" ? "Confirming…" : "Confirm Guest Check-in"}
+                <button onClick={scanNext} aria-label="Close" className="h-10 w-10 grid place-items-center text-[#12332A]/60">
+                  <X size={20} />
                 </button>
+              </div>
+
+              {/* Live attendance counters */}
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-2xl bg-white p-2.5 border border-[#0B4D3A]/10">
+                  <span className="block text-xl font-bold text-[#0B4D3A]" style={serif}>{total}</span>
+                  <span className="text-[11px] text-[#12332A]/65">Registered</span>
+                </div>
+                <div className="rounded-2xl bg-[#0B4D3A]/10 p-2.5">
+                  <span className="block text-xl font-bold text-[#0B4D3A]" style={serif}>{presentNow}</span>
+                  <span className="text-[11px] text-[#0B4D3A] font-medium">Present</span>
+                </div>
+                <div className="rounded-2xl bg-[#FFF4D6] p-2.5">
+                  <span className="block text-xl font-bold text-[#6B4E00]" style={serif}>{absentNow}</span>
+                  <span className="text-[11px] text-[#6B4E00] font-medium">Absent</span>
+                </div>
+              </div>
+
+              {/* Member checkboxes */}
+              <div className="mt-3 flex-1 overflow-y-auto space-y-2 pr-1">
+                {family.members.map((m, idx) => {
+                  const wasPresent = m.attendanceStatus === "present";
+                  const checked = wasPresent || selectedIds.includes(m.id);
+                  return (
+                    <label
+                      key={m.id}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition-colors ${
+                        wasPresent
+                          ? "bg-[#0B4D3A]/5 border-[#0B4D3A]/15 opacity-80"
+                          : checked
+                          ? "bg-white border-[#0B4D3A] shadow-sm cursor-pointer"
+                          : "bg-white border-[#0B4D3A]/10 cursor-pointer"
+                      }`}
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={wasPresent || phase === "confirming"}
+                          onChange={() => toggleMember(m.id)}
+                          className="h-5 w-5 accent-[#0B4D3A] shrink-0"
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-medium text-[#12332A] truncate">
+                            {idx + 1}. {m.fullName}
+                          </span>
+                          {wasPresent && m.checkedInAt && (
+                            <span className="block text-[11px] text-[#0B4D3A]">
+                              ✓ Already checked in at {timeOf(m.checkedInAt)}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              {allCheckedIn && (
+                <p role="status" className="mt-3 rounded-xl bg-[#FFF4D6] px-4 py-2.5 text-xs text-[#6B4E00] font-medium text-center">
+                  All {total} members of {family.familyName} have already checked in.
+                </p>
               )}
-              <button
-                onClick={scanNext}
-                className={`${btn} ${
-                  guest.state === "ready"
-                    ? "text-[#0B4D3A] bg-white border border-[#0B4D3A]/20"
-                    : "bg-[#0B4D3A] text-[#FBF8F1]"
-                }`}
-              >
-                {guest.state === "ready" ? "Cancel" : "Scan Next Guest"}
-              </button>
+
+              <div className="mt-4 space-y-2">
+                {!allCheckedIn && (
+                  <button
+                    onClick={confirm}
+                    disabled={phase === "confirming" || selectedIds.length === 0}
+                    className={`${btn} bg-[#0B4D3A] text-[#FBF8F1] disabled:opacity-50 shadow-lg`}
+                  >
+                    {phase === "confirming"
+                      ? "Confirming…"
+                      : selectedIds.length
+                      ? `Confirm Attendance (${selectedIds.length} arriving)`
+                      : "Select Arriving Members"}
+                  </button>
+                )}
+                <button
+                  onClick={scanNext}
+                  className={`${btn} ${
+                    !allCheckedIn
+                      ? "text-[#0B4D3A] bg-white border border-[#0B4D3A]/20"
+                      : "bg-[#0B4D3A] text-[#FBF8F1]"
+                  }`}
+                >
+                  {!allCheckedIn ? "Cancel" : "Scan Next Family"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Verification problem alert */}
       {phase === "problem" && (
@@ -841,7 +901,7 @@ export default function Scan() {
       )}
 
       {/* Check-in success screen */}
-      {phase === "success" && guest && (
+      {phase === "success" && family && (
         <div className="absolute inset-0 z-30 grid place-items-center bg-[#0B4D3A] px-8 text-center text-[#FBF8F1]" role="status">
           <div className="space-y-4 w-full max-w-sm">
             <svg viewBox="0 0 100 100" className="mx-auto h-32 w-32" style={{ animation: "pop .35s ease-out both" }} aria-hidden="true">
@@ -858,15 +918,16 @@ export default function Scan() {
                 style={{ animation: "draw .45s .25s ease-out forwards" }}
               />
             </svg>
-            <h1 className="text-4xl" style={serif}>Welcome, {guest.name}</h1>
+            <h1 className="text-4xl" style={serif}>Welcome, {family.familyName}</h1>
             <p className="text-base opacity-90">
-              Checked in for Berchelle Reception
+              {checkInResult?.newly_checked_in ?? selectedIds.length} checked in ·{" "}
+              {checkInResult ? `${checkInResult.total_present}/${checkInResult.total_members} present` : "Berchelle Reception"}
             </p>
             <p className="text-xs uppercase tracking-widest text-[#C9A961]">
               Celebrating Bernard &amp; Michelle
             </p>
             <button onClick={scanNext} className={`${btn} mt-6 bg-[#C9A961] text-[#12332A]`}>
-              Scan Next Guest
+              Scan Next Family
             </button>
           </div>
         </div>

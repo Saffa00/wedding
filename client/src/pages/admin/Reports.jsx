@@ -18,54 +18,90 @@ function Bar({ value, total, tone = "#0B4D3A" }) {
 }
 
 export default function Reports() {
-  const guests = useLive("/api/guests", 30000);
+  const families = useLive("/api/families", 30000);
   const attendance = useLive("/api/attendance", 30000);
 
-  const g = guests.data;
-  const arrived = g?.filter((x) => x.checkedInAt).length ?? 0;
+  const fList = families.data ?? [];
+  const totalMembers = useMemo(() => fList.reduce((n, f) => n + f.registeredCount, 0), [fList]);
+  const arrived = useMemo(() => fList.reduce((n, f) => n + f.presentCount, 0), [fList]);
 
   const byHour = useMemo(() => {
     const counts = {};
-    (attendance.data ?? []).forEach((c) => { const h = new Date(c.checkedInAt).getHours(); counts[h] = (counts[h] ?? 0) + 1; });
+    (attendance.data ?? []).forEach((c) => {
+      const h = new Date(c.checkedInAt).getHours();
+      counts[h] = (counts[h] ?? 0) + 1;
+    });
     return Object.entries(counts).map(([h, n]) => ({ h: Number(h), n })).sort((a, b) => a.h - b.h);
   }, [attendance.data]);
   const peak = Math.max(1, ...byHour.map((x) => x.n));
 
-  const exportGuests = () => downloadCsv(`berchelle-reception-guests-${stamp()}.csv`, toCsv(g, [
-    { label: "Name", value: (x) => x.name },
-    { label: "Phone", value: (x) => x.phone ?? "" },
-    { label: "Email", value: (x) => x.email ?? "" },
-    { label: "Invitation", value: (x) => (!x.invitation ? "Not created" : x.invitation.status === "revoked" ? "Cancelled" : "Issued") },
-    { label: "Reference", value: (x) => x.invitation?.reference ?? "" },
-    { label: "Checked in", value: (x) => (x.checkedInAt ? "Yes" : "No") },
-    { label: "Checked in at", value: (x) => x.checkedInAt ?? "" },
+  const exportFamilies = () => downloadCsv(`berchelle-reception-families-${stamp()}.csv`, toCsv(fList, [
+    { label: "Family Name", value: (f) => f.familyName },
+    { label: "Registered Members", value: (f) => f.registeredCount },
+    { label: "Present", value: (f) => f.presentCount },
+    { label: "Absent", value: (f) => f.absentCount },
+    { label: "QR Status", value: (f) => f.qrStatus },
   ]));
 
-  const exportLog = () => downloadCsv(`berchelle-reception-checkins-${stamp()}.csv`, toCsv([...attendance.data].reverse(), [
-    { label: "Checked in at", value: (c) => c.checkedInAt },
-    { label: "Guest", value: (c) => c.name ?? "" },
-    { label: "Usher", value: (c) => c.usher ?? "" },
-  ]));
+  const exportMembers = () => {
+    const rows = [];
+    for (const f of fList) {
+      for (const m of f.members) {
+        rows.push({
+          familyName: f.familyName,
+          fullName: m.fullName,
+          status: m.attendanceStatus === "present" ? "Present" : "Absent",
+          checkedInAt: m.checkedInAt ?? "",
+          checkedInBy: m.checkedInBy ?? "",
+        });
+      }
+    }
+    downloadCsv(`berchelle-reception-attendance-${stamp()}.csv`, toCsv(rows, [
+      { label: "Family Name", value: (r) => r.familyName },
+      { label: "Member Name", value: (r) => r.fullName },
+      { label: "Attendance Status", value: (r) => r.status },
+      { label: "Checked In At", value: (r) => r.checkedInAt },
+      { label: "Checked In By", value: (r) => r.checkedInBy },
+    ]));
+  };
 
-  const failed = guests.error || attendance.error;
+  const failed = families.error || attendance.error;
   const btn = "flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#C9A961] font-medium text-[#0B4D3A] disabled:opacity-50";
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-4xl text-[#0B4D3A]" style={serif}>Reception Reports</h1>
-        <p className="text-sm text-[#12332A]/70">Berchelle Reception attendance overview, with spreadsheet exports.</p>
+        <p className="text-sm text-[#12332A]/70">Berchelle Reception family &amp; individual attendance reports.</p>
       </div>
 
       {failed && <p role="alert" className="rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">{failed}</p>}
-      {g && !g.length && <p className={`${card} text-center text-[#12332A]/70`}>There are no guests yet, so there is nothing to report.</p>}
+      {families.data && !fList.length && <p className={`${card} text-center text-[#12332A]/70`}>There are no registered families yet.</p>}
 
-      {g?.length > 0 && (
+      {fList.length > 0 && (
         <>
           <section className={card} aria-label="Overall attendance">
             <p className="text-[#12332A]/70">Overall reception attendance</p>
-            <p className="text-5xl text-[#0B4D3A]" style={serif}>{pct(arrived, g.length)}%<span className="text-2xl text-[#12332A]/50"> {arrived} of {g.length}</span></p>
-            <div className="mt-3"><Bar value={arrived} total={g.length} tone="#C9A961" /></div>
+            <p className="text-5xl text-[#0B4D3A]" style={serif}>
+              {pct(arrived, totalMembers)}%
+              <span className="text-2xl text-[#12332A]/50"> {arrived} of {totalMembers}</span>
+            </p>
+            <div className="mt-3"><Bar value={arrived} total={totalMembers} tone="#C9A961" /></div>
+          </section>
+
+          <section aria-label="Attendance by family">
+            <h2 className="mb-2 text-2xl text-[#0B4D3A]" style={serif}>By family</h2>
+            <ul className="grid gap-2 lg:grid-cols-2">
+              {fList.map((f) => (
+                <li key={f.id} className="rounded-2xl bg-white px-4 py-3 shadow-sm">
+                  <div className="mb-1.5 flex justify-between text-sm">
+                    <span className="font-medium text-[#0B4D3A]">{f.familyName}</span>
+                    <span className="text-[#12332A]/70">{f.presentCount} of {f.registeredCount} present</span>
+                  </div>
+                  <Bar value={f.presentCount} total={f.registeredCount} />
+                </li>
+              ))}
+            </ul>
           </section>
 
           <section aria-label="Arrivals by hour">
@@ -89,9 +125,8 @@ export default function Reports() {
 
       <section className={`${card} space-y-3`} aria-label="Exports">
         <h2 className="text-2xl text-[#0B4D3A]" style={serif}>Export</h2>
-        <button onClick={exportGuests} disabled={!g?.length} className={btn}><Download size={20} />Guest list (CSV)</button>
-        <button onClick={exportLog} disabled={!attendance.data?.length} className={btn}><Download size={20} />Check-in log (CSV)</button>
-        <p className="text-sm text-[#12332A]/60">Exports include phone numbers and emails. Keep the files private.</p>
+        <button onClick={exportFamilies} disabled={!fList.length} className={btn}><Download size={20} />Family summary (CSV)</button>
+        <button onClick={exportMembers} disabled={!totalMembers} className={btn}><Download size={20} />Individual attendance (CSV)</button>
       </section>
     </div>
   );

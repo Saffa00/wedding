@@ -130,104 +130,324 @@ app.post("/api/me/password", staff, wrap(async (req, res) => {
 
 /* ---------- scanning (admin + ushers) ---------- */
 
+const shapeFamily = (f) => {
+  const members = (Array.isArray(f.family_members) ? f.family_members : [])
+    .slice()
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+    .map((m) => ({
+      id: m.id,
+      fullName: m.full_name,
+      attendanceStatus: m.attendance_status,
+      checkedInAt: m.checked_in_at,
+      checkedInBy: one(m.profiles)?.full_name ?? null,
+    }));
+  const presentCount = members.filter((m) => m.attendanceStatus === "present").length;
+  return {
+    id: f.id,
+    familyName: f.family_name,
+    qrStatus: f.qr_status,
+    createdAt: f.created_at,
+    registeredCount: members.length,
+    presentCount,
+    absentCount: members.length - presentCount,
+    members,
+  };
+};
+
+const FAMILY_SELECT = "id, family_name, qr_status, created_at, family_members(id, full_name, attendance_status, checked_in_at, created_at, profiles(full_name))";
+
 app.post("/api/scan/verify", staff, wrap(async (req, res) => {
   const token = readToken(req.body?.token);
   if (!token) return res.status(400).json({ result: "invalid" });
-  const tokenHash = await resolveTokenHash(token);
-  const { data, error } = await db.rpc("verify_invitation", { p_token_hash: tokenHash });
+
+  const { data: fam, error } = await db
+    .from("families")
+    .select(FAMILY_SELECT)
+    .eq("qr_token", token)
+    .maybeSingle();
   if (error) throw error;
-  const row = data?.[0];
-  if (!row) return res.status(404).json({ result: "invalid" });
-  if (row.status === "revoked") return res.status(403).json({ result: "revoked" });
-  res.json({ result: row.checked_in ? "already_checked_in" : "ready", ...row });
+  if (!fam) return res.status(404).json({ result: "invalid" });
+  if (fam.qr_status === "revoked") return res.status(403).json({ result: "revoked" });
+
+  res.json({
+    result: "ready",
+    family: shapeFamily(fam),
+  });
 }));
 
 app.post("/api/scan/check-in", staff, wrap(async (req, res) => {
   const token = readToken(req.body?.token);
+  const memberIds = Array.isArray(req.body?.memberIds) ? req.body.memberIds.filter(Boolean) : [];
   if (!token) return res.status(400).json({ result: "invalid" });
-  const tokenHash = await resolveTokenHash(token);
-  const { data, error } = await db.rpc("check_in_guest", { p_token_hash: tokenHash, p_usher_id: req.user.id });
+  if (!memberIds.length) return res.status(400).json({ error: "Select at least one family member who has arrived." });
+
+  const { data, error } = await db.rpc("check_in_family_members", {
+    p_qr_token: token,
+    p_member_ids: memberIds,
+    p_usher_id: req.user.id,
+  });
   if (error) throw error;
-  res.status(data.result === "success" ? 200 : 409).json(data);
+  if (data?.result === "invalid") return res.status(404).json(data);
+  if (data?.result === "revoked") return res.status(403).json(data);
+  res.json(data);
 }));
 
-// Manual lookup: find a guest by name or invitation reference code
-app.get("/api/guests/search", staff, wrap(async (req, res) => {
+// Manual lookup: find a family by family name or member name
+app.get("/api/families/search", staff, wrap(async (req, res) => {
   const q = String(req.query.q || "").trim().replace(/[%,()]/g, "");
   if (q.length < 2) return res.json([]);
 
-  // Check if searching by reference code (e.g. WED-...)
-  if (/^WED|^[A-Z0-9]{3,}$/i.test(q)) {
-    const { data: refData } = await db
-      .from("invitations")
-      .select("id, reference, status, guests(id, full_name, side, seating_tables(number)), check_ins(checked_in_at)")
-      .ilike("reference", `%${q}%`)
-      .limit(10);
-    if (refData && refData.length > 0) {
-      return res.json(refData.map((inv) => ({
-        guestId: inv.guests?.id,
-        name: inv.guests?.full_name,
-        side: inv.guests?.side,
-        table: one(inv.guests?.seating_tables)?.number ?? null,
-        invitationId: inv.id,
-        reference: inv.reference,
-        status: inv.status,
-        checkedInAt: one(inv.check_ins)?.checked_in_at ?? null,
-      })));
-    }
+  const [{ data: byFam, error: e1 }, { data: byMember, error: e2 }] = await Promise.all([
+    db.from("families").select(FAMILY_SELECT).ilike("family_name", `%${q}%`).limit(15),
+    db.from("family_members").select("family_id").ilike("full_name", `%${q}%`).limit(20),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+
+  const extraIds = [...new Set((byMember ?? []).map((m) => m.family_id))].filter(
+    (id) => !(byFam ?? []).some((f) => f.id === id)
+  );
+  let extraFams = [];
+  if (extraIds.length) {
+    const { data, error } = await db.from("families").select(FAMILY_SELECT).in("id", extraIds);
+    if (error) throw error;
+    extraFams = data ?? [];
   }
 
-  const { data, error } = await db
-    .from("guests")
-    .select("id, full_name, side, seating_tables(number), invitations(id, reference, status), check_ins(checked_in_at)")
-    .ilike("full_name", `%${q}%`)
-    .limit(20);
-  if (error) throw error;
-  res.json(data.map((g) => ({
-    guestId: g.id, name: g.full_name, side: g.side,
-    table: one(g.seating_tables)?.number ?? null,
-    invitationId: one(g.invitations)?.id ?? null,
-    reference: one(g.invitations)?.reference ?? null,
-    status: one(g.invitations)?.status ?? "none",
-    checkedInAt: one(g.check_ins)?.checked_in_at ?? null,
-  })));
+  res.json([...(byFam ?? []), ...extraFams].map(shapeFamily));
 }));
 
-// Manual check-in after a name search (still atomic, still server-side)
+// Manual check-in after a family/member search (atomic, server-side)
 app.post("/api/scan/check-in-manual", staff, wrap(async (req, res) => {
-  const { data: inv } = await db.from("invitations").select("token_hash").eq("id", req.body?.invitationId).single();
-  if (!inv) return res.status(404).json({ result: "invalid" });
-  const { data, error } = await db.rpc("check_in_guest", { p_token_hash: inv.token_hash, p_usher_id: req.user.id });
+  const familyId = req.body?.familyId;
+  const memberIds = Array.isArray(req.body?.memberIds) ? req.body.memberIds.filter(Boolean) : [];
+  if (!familyId) return res.status(400).json({ result: "invalid" });
+  if (!memberIds.length) return res.status(400).json({ error: "Select at least one family member who has arrived." });
+
+  const { data, error } = await db.rpc("check_in_family_members_manual", {
+    p_family_id: familyId,
+    p_member_ids: memberIds,
+    p_usher_id: req.user.id,
+  });
   if (error) throw error;
-  res.status(data.result === "success" ? 200 : 409).json(data);
+  if (data?.result === "invalid") return res.status(404).json(data);
+  if (data?.result === "revoked") return res.status(403).json(data);
+  res.json(data);
 }));
 
 app.get("/api/activity", staff, wrap(async (_req, res) => {
   const { data, error } = await db
-    .from("check_ins")
-    .select("checked_in_at, guests(full_name, side), profiles(full_name)")
+    .from("family_members")
+    .select("id, full_name, checked_in_at, families(family_name), profiles(full_name)")
+    .eq("attendance_status", "present")
     .order("checked_in_at", { ascending: false })
-    .limit(20);
+    .limit(25);
   if (error) throw error;
-  res.json(data.map((r) => ({
+  res.json((data ?? []).map((r) => ({
+    id: r.id,
     checked_in_at: r.checked_in_at,
-    guests: one(r.guests),
+    guests: { full_name: r.full_name },
+    family_name: one(r.families)?.family_name ?? null,
     profiles: one(r.profiles),
   })));
 }));
 
-/* ---------- admin ---------- */
+/* ---------- stats & family management ---------- */
 
 app.get("/api/stats", staff, wrap(async (_req, res) => {
   const count = async (q) => (await q).count ?? 0;
   const head = { count: "exact", head: true };
-  const [total, bride, groom, checked] = await Promise.all([
-    count(db.from("guests").select("id", head)),
-    count(db.from("guests").select("id", head).eq("side", "bride")),
-    count(db.from("guests").select("id", head).eq("side", "groom")),
-    count(db.from("check_ins").select("id", head)),
+  const [totalFamilies, totalMembers, checkedIn] = await Promise.all([
+    count(db.from("families").select("id", head)),
+    count(db.from("family_members").select("id", head)),
+    count(db.from("family_members").select("id", head).eq("attendance_status", "present")),
   ]);
-  res.json({ total, bride, groom, checkedIn: checked, yetToArrive: total - checked });
+  res.json({
+    totalFamilies,
+    total: totalMembers,
+    checkedIn,
+    yetToArrive: totalMembers - checkedIn,
+  });
+}));
+
+app.get("/api/families", staff, wrap(async (_req, res) => {
+  const { data, error } = await db
+    .from("families")
+    .select(FAMILY_SELECT)
+    .order("family_name")
+    .limit(500);
+  if (error) throw error;
+  res.json((data ?? []).map(shapeFamily));
+}));
+
+app.post("/api/families", admin, wrap(async (req, res) => {
+  const familyName = String(req.body?.familyName ?? "").trim();
+  const rawMembers = Array.isArray(req.body?.members) ? req.body.members : [];
+  const memberNames = rawMembers
+    .map((m) => String(typeof m === "string" ? m : m?.fullName ?? "").trim())
+    .filter(Boolean);
+
+  if (!familyName || familyName.length > 120) {
+    return res.status(400).json({ error: "Enter the family name (up to 120 characters)." });
+  }
+  if (!memberNames.length) {
+    return res.status(400).json({ error: "Add at least one family member." });
+  }
+  if (memberNames.some((n) => n.length > 120)) {
+    return res.status(400).json({ error: "Each member name must be 120 characters or fewer." });
+  }
+
+  const qrToken = newToken();
+  const { data: fam, error: famErr } = await db
+    .from("families")
+    .insert({ family_name: familyName, qr_token: qrToken, qr_status: "active" })
+    .select("id")
+    .single();
+  if (famErr) throw famErr;
+
+  const { error: memErr } = await db
+    .from("family_members")
+    .insert(memberNames.map((full_name) => ({ family_id: fam.id, full_name })));
+  if (memErr) {
+    await db.from("families").delete().eq("id", fam.id);
+    throw memErr;
+  }
+
+  const { data: full, error: fetchErr } = await db
+    .from("families")
+    .select(FAMILY_SELECT)
+    .eq("id", fam.id)
+    .single();
+  if (fetchErr) throw fetchErr;
+
+  const qr = await QRCode.toDataURL(qrToken, {
+    width: 480,
+    margin: 2,
+    errorCorrectionLevel: "M",
+    color: { dark: "#0B4D3A", light: "#FFFFFF" },
+  });
+
+  res.status(201).json({ ...shapeFamily(full), qr });
+}));
+
+app.patch("/api/families/:id", admin, wrap(async (req, res) => {
+  const familyId = req.params.id;
+  const familyName = String(req.body?.familyName ?? "").trim();
+  const rawMembers = Array.isArray(req.body?.members) ? req.body.members : [];
+
+  if (!familyName || familyName.length > 120) {
+    return res.status(400).json({ error: "Enter the family name (up to 120 characters)." });
+  }
+
+  const cleanedMembers = rawMembers
+    .map((m) => ({
+      id: m?.id || null,
+      fullName: String(typeof m === "string" ? m : m?.fullName ?? "").trim(),
+    }))
+    .filter((m) => m.fullName);
+
+  if (!cleanedMembers.length) {
+    return res.status(400).json({ error: "A family must have at least one member." });
+  }
+
+  const { error: famErr } = await db
+    .from("families")
+    .update({ family_name: familyName })
+    .eq("id", familyId);
+  if (famErr) throw famErr;
+
+  const { data: existing, error: exErr } = await db
+    .from("family_members")
+    .select("id, full_name, attendance_status")
+    .eq("family_id", familyId);
+  if (exErr) throw exErr;
+
+  const keptIds = new Set(cleanedMembers.map((m) => m.id).filter(Boolean));
+  const toDelete = (existing ?? [])
+    .filter((m) => !keptIds.has(m.id) && m.attendance_status !== "present")
+    .map((m) => m.id);
+  if (toDelete.length) {
+    const { error } = await db.from("family_members").delete().in("id", toDelete);
+    if (error) throw error;
+  }
+
+  const toUpdate = cleanedMembers.filter((m) => m.id);
+  for (const m of toUpdate) {
+    const { error } = await db
+      .from("family_members")
+      .update({ full_name: m.fullName })
+      .eq("id", m.id)
+      .eq("family_id", familyId);
+    if (error) throw error;
+  }
+
+  const toInsert = cleanedMembers.filter((m) => !m.id);
+  if (toInsert.length) {
+    const { error } = await db
+      .from("family_members")
+      .insert(toInsert.map((m) => ({ family_id: familyId, full_name: m.fullName })));
+    if (error) throw error;
+  }
+
+  const { data: full, error: fetchErr } = await db
+    .from("families")
+    .select(FAMILY_SELECT)
+    .eq("id", familyId)
+    .single();
+  if (fetchErr) throw fetchErr;
+
+  res.json(shapeFamily(full));
+}));
+
+app.delete("/api/families/:id", admin, wrap(async (req, res) => {
+  const { error } = await db.from("families").delete().eq("id", req.params.id);
+  if (error) throw error;
+  res.json({ ok: true });
+}));
+
+app.get("/api/families/:id/qr", admin, wrap(async (req, res) => {
+  const { data: fam, error } = await db
+    .from("families")
+    .select("id, family_name, qr_token, qr_status")
+    .eq("id", req.params.id)
+    .single();
+  if (error || !fam) return res.status(404).json({ error: "Family not found." });
+
+  const qr = await QRCode.toDataURL(fam.qr_token, {
+    width: 480,
+    margin: 2,
+    errorCorrectionLevel: "M",
+    color: { dark: "#0B4D3A", light: "#FFFFFF" },
+  });
+  res.json({ id: fam.id, familyName: fam.family_name, qrStatus: fam.qr_status, qr });
+}));
+
+app.post("/api/families/:id/qr/regenerate", admin, wrap(async (req, res) => {
+  const qrToken = newToken();
+  const { data: fam, error } = await db
+    .from("families")
+    .update({ qr_token: qrToken, qr_status: "active" })
+    .eq("id", req.params.id)
+    .select("id, family_name, qr_status")
+    .single();
+  if (error || !fam) return res.status(404).json({ error: "Family not found." });
+
+  const qr = await QRCode.toDataURL(qrToken, {
+    width: 480,
+    margin: 2,
+    errorCorrectionLevel: "M",
+    color: { dark: "#0B4D3A", light: "#FFFFFF" },
+  });
+  res.json({ id: fam.id, familyName: fam.family_name, qrStatus: fam.qr_status, qr });
+}));
+
+app.post("/api/families/:id/qr/revoke", admin, wrap(async (req, res) => {
+  const { error } = await db
+    .from("families")
+    .update({ qr_status: "revoked" })
+    .eq("id", req.params.id);
+  if (error) throw error;
+  res.json({ ok: true });
 }));
 
 // Guest management
@@ -363,126 +583,31 @@ app.delete("/api/tables/:id", admin, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Create or rotate a guest's invitation. The token is shown once, then only its hash exists.
-app.post("/api/invitations/:guestId/issue", admin, wrap(async (req, res) => {
-  const { data: guest } = await db
-    .from("guests").select("id, full_name, side, email, phone, seating_tables(number)")
-    .eq("id", req.params.guestId).single();
-  if (!guest) return res.status(404).json({ error: "Guest not found." });
-  const settings = await getSettings();
-  if (!settings) return res.status(409).json({ error: "Add the reception details in Settings before creating invitations." });
-
-  const token = newToken();
-  const { data: existing } = await db.from("invitations").select("id, reference").eq("guest_id", guest.id).maybeSingle();
-  const reference = existing?.reference ?? newRef();
-  const { error } = await db.from("invitations").upsert(
-    { guest_id: guest.id, reference, token_hash: hash(token), status: "active", revoked_at: null },
-    { onConflict: "guest_id" }
-  );
-  if (error) throw error;
-
-  const isLocalHost = (u) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(u || "");
-  const cleanOrigin = (u) => {
-    try {
-      const raw = String(u || "").trim();
-      if (!raw) return "";
-      return new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).origin;
-    } catch {
-      return "";
-    }
-  };
-  const reqOrigin = cleanOrigin(req.headers.origin) || cleanOrigin(req.headers.referer);
-  const bodyOrigin = cleanOrigin(req.body?.appUrl);
-  const envOrigin = cleanOrigin(APP_URL);
-  const baseUrl = (
-    (bodyOrigin && !isLocalHost(bodyOrigin) ? bodyOrigin : "") ||
-    (reqOrigin && !isLocalHost(reqOrigin) ? reqOrigin : "") ||
-    (envOrigin && !isLocalHost(envOrigin) ? envOrigin : "") ||
-    DEFAULT_PUBLIC_APP_URL
-  ).replace(/\/$/, "");
-  const link = `${baseUrl}/i/${token}`;
-  const qr = await QRCode.toDataURL(token, {
-    width: 480,
-    margin: 2,
-    errorCorrectionLevel: "M",
-    color: { dark: "#0B4D3A", light: "#FFFFFF" },
-  });
-  const text = `You are invited to the Berchelle Reception — celebrating ${settings.bride_name} & ${settings.groom_name}!\n\nGuest: ${guest.full_name}\nReception Invitation Link: ${link}\n\nPlease present this digital invitation or your QR code at the reception entrance.`;
-  let emailed = false;
-  if (req.body?.sendEmail && guest.email && resend) {
-    await resend.emails.send({
-      from: EMAIL_FROM, to: guest.email,
-      subject: `Berchelle Reception invitation for ${guest.full_name}`,
-      text,
-    });
-    emailed = true;
-  }
-  const cleanPhone = (guest.phone || "").replace(/\D/g, "");
-  const hasValidIntlPhone = cleanPhone.length >= 10 && !cleanPhone.startsWith("0");
-  res.json({
-    reference, token, link, qr, text, emailed,
-    share: {
-      text,
-      whatsapp: hasValidIntlPhone
-        ? `whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(text)}`
-        : `whatsapp://send?text=${encodeURIComponent(text)}`,
-      whatsappGeneral: `whatsapp://send?text=${encodeURIComponent(text)}`,
-      whatsappWeb: hasValidIntlPhone
-        ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(text)}`
-        : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`,
-      sms: `sms:${guest.phone || ""}?body=${encodeURIComponent(text)}`,
-      mailto: `mailto:${guest.email || ""}?subject=${encodeURIComponent("Berchelle Reception invitation")}&body=${encodeURIComponent(text)}`,
-    },
-  });
-}));
-
-app.post("/api/invitations/:id/revoke", admin, wrap(async (req, res) => {
-  const { error } = await db.from("invitations")
-    .update({ status: "revoked", revoked_at: new Date().toISOString() }).eq("id", req.params.id);
-  if (error) throw error;
-  res.json({ ok: true });
-}));
-
-/* ---------- public invitation page (guest has no account) ---------- */
-
-app.get("/api/public/invitation/:token", publicLimiter, wrap(async (req, res) => {
-  const token = readToken(req.params.token);
-  if (!token) return res.status(400).json({ error: "Invalid invitation token." });
-  const tokenHash = await resolveTokenHash(token);
-  const { data, error } = await db.rpc("verify_invitation", { p_token_hash: tokenHash });
-  if (error) throw error;
-  const inv = data?.[0];
-  if (!inv || inv.status !== "active") return res.status(404).json({ error: "This invitation link is not valid, or it has been replaced or cancelled." });
-  const s = await getSettings();
-  if (!s) return res.status(503).json({ error: "The reception details have not been set up yet." });
-  res.json({
-    guestName: inv.guest_name, side: inv.side, table: inv.table_number, reference: inv.reference,
-    brideName: s.bride_name, groomName: s.groom_name, eventDate: s.event_date, venue: s.venue, timezone: s.timezone,
-    checkedIn: inv.checked_in,
-    qr: await QRCode.toDataURL(token, { width: 480, margin: 2, errorCorrectionLevel: "M",
-      color: { dark: "#0B4D3A", light: "#FFFFFF" } }),
-  });
-}));
-
-// Full attendance list for the administrator
+// Full attendance list for the administrator (family members)
 app.get("/api/attendance", admin, wrap(async (_req, res) => {
   const { data, error } = await db
-    .from("check_ins")
-    .select("id, checked_in_at, guests(id, full_name, side, seating_tables(number)), profiles(full_name)")
+    .from("family_members")
+    .select("id, full_name, checked_in_at, families(id, family_name), profiles(full_name)")
+    .eq("attendance_status", "present")
     .order("checked_in_at", { ascending: false })
     .limit(1000);
   if (error) throw error;
-  res.json(data.map((c) => ({
-    id: c.id, checkedInAt: c.checked_in_at,
-    guestId: one(c.guests)?.id, name: one(c.guests)?.full_name, side: one(c.guests)?.side,
-    table: one(one(c.guests)?.seating_tables)?.number ?? null,
+  res.json((data ?? []).map((c) => ({
+    id: c.id,
+    checkedInAt: c.checked_in_at,
+    name: c.full_name,
+    familyId: one(c.families)?.id ?? null,
+    familyName: one(c.families)?.family_name ?? "",
     usher: one(c.profiles)?.full_name ?? null,
   })));
 }));
 
-// Undo a mistaken check-in; the guest can then be checked in again
+// Undo a mistaken check-in; the member can then be checked in again
 app.delete("/api/check-ins/:id", admin, wrap(async (req, res) => {
-  const { error } = await db.from("check_ins").delete().eq("id", req.params.id);
+  const { error } = await db
+    .from("family_members")
+    .update({ attendance_status: "absent", checked_in_at: null, checked_in_by: null })
+    .eq("id", req.params.id);
   if (error) throw error;
   res.json({ ok: true });
 }));

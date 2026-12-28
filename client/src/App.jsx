@@ -11,8 +11,7 @@ import UsherProfile from "./pages/usher/Profile";
 import AdminLayout from "./pages/admin/AdminLayout";
 import AdminDashboard from "./pages/admin/Dashboard";
 import AdminGuests from "./pages/admin/Guests";
-import AdminInvitations from "./pages/admin/Invitations";
-import InvitationPage from "./pages/InvitationPage";
+import AdminFamilyQR from "./pages/admin/Invitations";
 import AdminSettings from "./pages/admin/Settings";
 import AdminAttendance from "./pages/admin/Attendance";
 import AdminUshers from "./pages/admin/Ushers";
@@ -40,7 +39,6 @@ export default function App() {
           <Route path="/" element={<RootRedirect />} />
           <Route path="/onboarding" element={<Onboarding />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/i/:token" element={<InvitationPage />} />
 
           {/* Both Admin and Usher can use the QR Scanner */}
           <Route element={<ProtectedRoute roles={["admin", "usher"]} />}>
@@ -51,7 +49,8 @@ export default function App() {
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminDashboard />} />
               <Route path="guests" element={<AdminGuests />} />
-              <Route path="invitations" element={<AdminInvitations />} />
+              <Route path="qr" element={<AdminFamilyQR />} />
+              <Route path="invitations" element={<Navigate to="/admin/qr" replace />} />
               <Route path="attendance" element={<AdminAttendance />} />
               <Route path="tables" element={<Navigate to="/admin" replace />} />
               <Route path="ushers" element={<AdminUshers />} />

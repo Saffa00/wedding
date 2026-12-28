@@ -8,8 +8,8 @@ import InstallBanner from "../../components/InstallBanner";
 const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 };
 const MAIN = [
   { to: "/admin", label: "Home", icon: Home, end: true },
-  { to: "/admin/guests", label: "Guests", icon: Users },
-  { to: "/admin/invitations", label: "Invitations", icon: Mail },
+  { to: "/admin/guests", label: "Families", icon: Users },
+  { to: "/admin/qr", label: "Family QR", icon: QrCode },
   { to: "/admin/attendance", label: "Attendance", icon: UserCheck },
 ];
 const MORE = [

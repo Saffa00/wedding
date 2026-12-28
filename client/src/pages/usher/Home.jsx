@@ -30,7 +30,8 @@ export function CheckInRow({ row }) {
       <div className="min-w-0">
         <p className="truncate font-medium">{row.guests?.full_name}</p>
         <p className="text-sm text-[#12332A]/60">
-          Reception guest{row.profiles?.full_name ? ` · by ${row.profiles.full_name}` : ""}
+          {row.family_name ? `${row.family_name}` : "Reception guest"}
+          {row.profiles?.full_name ? ` · by ${row.profiles.full_name}` : ""}
         </p>
       </div>
       <time className="ml-3 shrink-0 text-sm text-[#12332A]/70">{timeOf(row.checked_in_at)}</time>
@@ -57,11 +58,11 @@ export default function Home() {
 
       <Link to="/usher/scan"
             className="flex min-h-[72px] items-center justify-center gap-3 rounded-3xl bg-[#0B4D3A] text-lg font-medium text-[#FBF8F1] shadow-md active:scale-[0.98] transition-transform motion-reduce:transition-none">
-        <ScanLine size={26} /> Scan reception invitation
+        <ScanLine size={26} /> Scan family QR code
       </Link>
       <Link to="/usher/scan?lookup=1"
             className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border-2 border-[#C9A961] font-medium text-[#0B4D3A]">
-        <Search size={20} /> Find guest by name
+        <Search size={20} /> Find family or member
       </Link>
 
       <section aria-label="Reception attendance" className="rounded-3xl bg-white p-5 shadow-sm">

@@ -5,7 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Heart,
-  Mail,
+  Home as HomeIcon,
   MapPin,
   QrCode,
   RefreshCw,
@@ -57,32 +57,20 @@ export default function Dashboard() {
   const stats = useLive("/api/stats", 15000);
   const activity = useLive("/api/activity", 15000);
   const settings = useLive("/api/settings", 60000);
-  const guests = useLive("/api/guests", 30000);
+  const families = useLive("/api/families", 30000);
 
   const s = stats.data;
   const set = settings.data;
-  const gList = guests.data ?? [];
+  const fList = families.data ?? [];
 
   const reloadAll = () => {
     stats.reload();
     activity.reload();
     settings.reload();
-    guests.reload();
+    families.reload();
   };
 
   const pct = s?.total ? Math.round((s.checkedIn / s.total) * 100) : 0;
-
-  // Invitation metrics
-  const invStats = useMemo(() => {
-    if (!gList.length) return { issued: 0, pending: 0, revoked: 0 };
-    let issued = 0, pending = 0, revoked = 0;
-    for (const g of gList) {
-      if (!g.invitation) pending++;
-      else if (g.invitation.status === "revoked") revoked++;
-      else issued++;
-    }
-    return { issued, pending, revoked };
-  }, [gList]);
 
   const receptionDateStr = useMemo(() => {
     if (!set?.eventDate) return null;
@@ -157,17 +145,17 @@ export default function Dashboard() {
           <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#0B4D3A]/10 text-[#0B4D3A]">
             <UserPlus size={22} />
           </div>
-          <span className="text-sm font-semibold text-[#12332A]">Add Guests</span>
+          <span className="text-sm font-semibold text-[#12332A]">Add Family</span>
         </Link>
 
         <Link
-          to="/admin/invitations"
+          to="/admin/qr"
           className="flex flex-col items-center justify-center gap-2 rounded-2xl bg-white p-4 shadow-sm hover:shadow transition-all border border-[#0B4D3A]/5 active:scale-95"
         >
           <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#C9A961]/20 text-[#6B4E00]">
-            <Mail size={22} />
+            <QrCode size={22} />
           </div>
-          <span className="text-sm font-semibold text-[#12332A]">Invitations</span>
+          <span className="text-sm font-semibold text-[#12332A]">Family QR</span>
         </Link>
 
         <Link
@@ -177,7 +165,7 @@ export default function Dashboard() {
           <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#0B4D3A]/10 text-[#0B4D3A]">
             <UserCheck size={22} />
           </div>
-          <span className="text-sm font-semibold text-[#12332A]">Live Check-in</span>
+          <span className="text-sm font-semibold text-[#12332A]">Attendance</span>
         </Link>
 
         <Link
@@ -198,15 +186,15 @@ export default function Dashboard() {
             <p className="text-xs font-semibold uppercase tracking-wider text-[#12332A]/60">Total Reception Attendance</p>
             <div className="mt-1 flex items-baseline gap-3">
               <span className="text-5xl text-[#0B4D3A]" style={serif}>{s?.checkedIn ?? 0}</span>
-              <span className="text-2xl text-[#12332A]/50">of {s?.total ?? 0} arrived</span>
+              <span className="text-2xl text-[#12332A]/50">of {s?.total ?? 0} present</span>
               <span className="rounded-full bg-[#0B4D3A]/10 px-2.5 py-0.5 text-xs font-semibold text-[#0B4D3A]">
                 {pct}% checked in
               </span>
             </div>
           </div>
           <div className="text-left sm:text-right">
-            <span className="text-sm text-[#12332A]/70">Yet to arrive:</span>
-            <p className="text-2xl font-semibold text-[#6B4E00]" style={serif}>{s?.yetToArrive ?? 0} guests</p>
+            <span className="text-sm text-[#12332A]/70">Absent / Not yet arrived:</span>
+            <p className="text-2xl font-semibold text-[#6B4E00]" style={serif}>{s?.yetToArrive ?? 0} members</p>
           </div>
         </div>
 
@@ -221,41 +209,49 @@ export default function Dashboard() {
 
       {/* Stats Quick Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Total Guests" value={s?.total} subtext="On reception guest list" icon={Users} />
-        <StatCard label="Arrived" value={s?.checkedIn} subtext={`${pct}% checked in`} icon={CheckCircle2} />
-        <StatCard label="Waiting" value={s?.yetToArrive} subtext="Expected arrivals" icon={Clock} tone="gold" />
-        <StatCard label="Invitations" value={invStats.issued} subtext={invStats.pending > 0 ? `${invStats.pending} not issued` : "All issued"} icon={Mail} tone={invStats.pending > 0 ? "amber" : "default"} />
+        <StatCard label="Families" value={s?.totalFamilies ?? fList.length} subtext="Registered households" icon={HomeIcon} />
+        <StatCard label="Registered" value={s?.total} subtext="Total family members" icon={Users} />
+        <StatCard label="Present" value={s?.checkedIn} subtext={`${pct}% checked in`} icon={CheckCircle2} />
+        <StatCard label="Absent" value={s?.yetToArrive} subtext="Yet to arrive" icon={Clock} tone="gold" />
       </div>
 
-      {/* Grid: Invitations Dispatch Summary & Live Check-In Activity */}
+      {/* Grid: Family Attendance Overview & Live Check-In Activity */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className={card} aria-label="Invitations dispatch overview">
-          <div className="flex items-center justify-between mb-4">
+        <section className={card} aria-label="Family attendance summary">
+          <div className="flex items-center justify-between mb-3">
             <div>
-              <h2 className="text-2xl text-[#0B4D3A]" style={serif}>Invitation Status</h2>
-              <p className="text-xs text-[#12332A]/70">Track which guests have received their reception QR pass.</p>
+              <h2 className="text-2xl text-[#0B4D3A]" style={serif}>Family Attendance</h2>
+              <p className="text-xs text-[#12332A]/70">Registered, present, and absent members per family.</p>
             </div>
-            <Link to="/admin/invitations" className="text-sm font-medium text-[#0B4D3A] underline">
-              Manage
+            <Link to="/admin/attendance" className="text-sm font-medium text-[#0B4D3A] underline">
+              View All
             </Link>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3 text-center">
-            <div className="rounded-2xl bg-[#0B4D3A]/5 p-3.5">
-              <span className="block text-2xl font-bold text-[#0B4D3A]" style={serif}>{invStats.issued}</span>
-              <span className="text-xs font-medium text-[#0B4D3A]">Active Passes</span>
-            </div>
-
-            <div className="rounded-2xl bg-[#FFF4D6] p-3.5">
-              <span className="block text-2xl font-bold text-[#6B4E00]" style={serif}>{invStats.pending}</span>
-              <span className="text-xs font-medium text-[#6B4E00]">Not Issued</span>
-            </div>
-
-            <div className="rounded-2xl bg-[#FBEAEA] p-3.5">
-              <span className="block text-2xl font-bold text-[#8A1F1F]" style={serif}>{invStats.revoked}</span>
-              <span className="text-xs font-medium text-[#8A1F1F]">Cancelled</span>
-            </div>
-          </div>
+          {fList.length ? (
+            <ul className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              {fList.slice(0, 8).map((f) => {
+                const ratio = f.registeredCount ? Math.round((f.presentCount / f.registeredCount) * 100) : 0;
+                return (
+                  <li key={f.id} className="rounded-2xl bg-[#FBF8F1] p-3 space-y-1.5">
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="font-semibold text-[#0B4D3A] truncate">{f.familyName}</span>
+                      <span className="text-xs font-medium text-[#12332A]/75 shrink-0 ml-2">
+                        {f.presentCount}/{f.registeredCount} present
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#0B4D3A]/10">
+                      <div className="h-full rounded-full bg-[#0B4D3A]" style={{ width: `${ratio}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="py-10 text-center text-sm text-[#12332A]/60">
+              No families registered yet. <Link to="/admin/guests" className="underline text-[#0B4D3A]">Register your first family</Link>.
+            </p>
+          )}
         </section>
 
         {/* Live Check-In Activity Feed */}
@@ -270,14 +266,14 @@ export default function Dashboard() {
           {activity.data?.length ? (
             <ul className="space-y-2 max-h-72 overflow-y-auto pr-1">
               {activity.data.slice(0, 6).map((r) => (
-                <CheckInRow key={r.checked_in_at + (r.guests?.full_name || "")} row={r} />
+                <CheckInRow key={r.id || r.checked_in_at + (r.guests?.full_name || "")} row={r} />
               ))}
             </ul>
           ) : (
             <div className="py-10 text-center text-[#12332A]/60">
               <Clock className="mx-auto mb-2 text-[#C9A961]" size={32} />
               <p className="font-medium">No check-ins yet</p>
-              <p className="mt-1 text-xs">When ushers scan guest QR passes at the reception entrance, arrivals will stream here in real-time.</p>
+              <p className="mt-1 text-xs">When ushers scan family QR codes at the reception entrance, arrivals will stream here in real-time.</p>
             </div>
           )}
         </section>

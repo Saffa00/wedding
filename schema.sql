@@ -60,6 +60,28 @@ create table public.check_ins (
 );
 create index check_ins_time_idx on public.check_ins(checked_in_at desc);
 
+-- ---------- family-based reception attendance ----------
+
+create table if not exists public.families (
+  id          uuid primary key default gen_random_uuid(),
+  family_name text not null,
+  qr_token    text not null unique,
+  qr_status   text not null default 'active' check (qr_status in ('active', 'revoked')),
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.family_members (
+  id                uuid primary key default gen_random_uuid(),
+  family_id         uuid not null references public.families(id) on delete cascade,
+  full_name         text not null,
+  attendance_status text not null default 'absent' check (attendance_status in ('absent', 'present')),
+  checked_in_at     timestamptz,
+  checked_in_by     uuid references public.profiles(id),
+  created_at        timestamptz not null default now()
+);
+create index if not exists family_members_family_idx on public.family_members(family_id);
+create index if not exists family_members_checked_idx on public.family_members(checked_in_at desc);
+
 -- ---------- business rules ----------
 
 -- Exactly one admin and at most two ushers.
@@ -189,6 +211,90 @@ create policy "admin invitations" on public.invitations for all
 -- check-ins: staff read; NO insert/update/delete policies, so writes only happen via check_in_guest()
 create policy "staff read check_ins" on public.check_ins for select
   using (current_role_name() in ('admin', 'usher'));
+
+-- ---------- family attendance RPCs & RLS ----------
+
+create or replace function public.check_in_family_members(
+  p_qr_token text,
+  p_member_ids uuid[],
+  p_usher_id uuid
+)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  fam families;
+  newly_checked int := 0;
+  total_present int := 0;
+  total_members int := 0;
+begin
+  select * into fam from families where qr_token = p_qr_token for update;
+  if not found then
+    return jsonb_build_object('result', 'invalid');
+  end if;
+  if fam.qr_status = 'revoked' then
+    return jsonb_build_object('result', 'revoked');
+  end if;
+
+  if p_member_ids is not null and array_length(p_member_ids, 1) > 0 then
+    update family_members
+    set attendance_status = 'present',
+        checked_in_at = now(),
+        checked_in_by = p_usher_id
+    where family_id = fam.id
+      and id = any(p_member_ids)
+      and attendance_status = 'absent';
+    get diagnostics newly_checked = row_count;
+  end if;
+
+  select count(*), count(*) filter (where attendance_status = 'present')
+  into total_members, total_present
+  from family_members
+  where family_id = fam.id;
+
+  return jsonb_build_object(
+    'result', 'success',
+    'family_name', fam.family_name,
+    'newly_checked_in', newly_checked,
+    'total_present', total_present,
+    'total_absent', total_members - total_present,
+    'total_members', total_members
+  );
+end $$;
+
+create or replace function public.check_in_family_members_manual(
+  p_family_id uuid,
+  p_member_ids uuid[],
+  p_usher_id uuid
+)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  fam families;
+begin
+  select * into fam from families where id = p_family_id;
+  if not found then
+    return jsonb_build_object('result', 'invalid');
+  end if;
+  return public.check_in_family_members(fam.qr_token, p_member_ids, p_usher_id);
+end $$;
+
+revoke all on function public.check_in_family_members(text, uuid[], uuid) from public, anon, authenticated;
+revoke all on function public.check_in_family_members_manual(uuid, uuid[], uuid) from public, anon, authenticated;
+grant execute on function public.check_in_family_members(text, uuid[], uuid) to service_role;
+grant execute on function public.check_in_family_members_manual(uuid, uuid[], uuid) to service_role;
+
+alter table public.families       enable row level security;
+alter table public.family_members enable row level security;
+
+create policy "staff read families" on public.families for select
+  using (current_role_name() in ('admin', 'usher'));
+create policy "admin write families" on public.families for all
+  using (current_role_name() = 'admin') with check (current_role_name() = 'admin');
+
+create policy "staff read family_members" on public.family_members for select
+  using (current_role_name() in ('admin', 'usher'));
+create policy "admin write family_members" on public.family_members for all
+  using (current_role_name() = 'admin') with check (current_role_name() = 'admin');
 
 -- ---------- after creating the 3 Auth users ----------
 -- insert into public.profiles (id, full_name, role) values
