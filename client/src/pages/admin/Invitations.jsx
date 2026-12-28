@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Download, MessageCircle, RefreshCw, Search, ShieldOff } from "lucide-react";
 import { api } from "../../lib/api";
+import { renderFamilyEntryPass } from "../../lib/entryPass";
 import { useLive } from "../usher/Home";
 import Sheet from "../../components/Sheet";
 import Chip from "../../components/Chip";
@@ -12,6 +13,7 @@ const btn = "flex w-full min-h-[52px] items-center justify-center gap-2 rounded-
 
 function FamilyQrSheet({ family, onClose, onChanged }) {
   const [qrData, setQrData] = useState(null);
+  const [passUrl, setPassUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -22,36 +24,46 @@ function FamilyQrSheet({ family, onClose, onChanged }) {
     let active = true;
     setLoading(true);
     setError("");
+    setPassUrl("");
     api(`/api/families/${family.id}/qr`)
-      .then((res) => { if (active) setQrData(res); })
+      .then(async (res) => {
+        if (!active) return;
+        setQrData(res);
+        const pass = await renderFamilyEntryPass({
+          familyName: res.familyName || family.familyName,
+          qrDataUrl: res.qr,
+        });
+        if (active) setPassUrl(pass);
+      })
       .catch((e) => { if (active) setError(e.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [family.id]);
+  }, [family.id, family.familyName]);
 
   const safeSlug = family.familyName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "family";
-  const fileName = `berchelle-reception-${safeSlug}-qr.png`;
+  const fileName = `berchelle-entry-pass-${safeSlug}.png`;
+  const shareImageUrl = passUrl || qrData?.qr || "";
 
   const shareQrImage = async () => {
-    if (!qrData?.qr) return;
+    if (!shareImageUrl) return;
     setInfo("");
     setError("");
     try {
-      const res = await fetch(qrData.qr);
+      const res = await fetch(shareImageUrl);
       const blob = await res.blob();
       const file = new File([blob], fileName, { type: "image/png" });
       if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
         await navigator.share({
-          title: `${family.familyName} · Berchelle Reception QR`,
-          text: `${family.familyName} — Berchelle Reception Entry QR Code (Celebrating Bernard & Michelle). Please present this QR code image at the reception entrance.`,
+          title: `${family.familyName} · Berchelle Family Entry Pass`,
+          text: `${family.familyName} — Berchelle Reception Family Entry Pass (31 December 2026, 6:00 PM at Sussex Village, Ocean View). Please present this QR code at the reception entrance.`,
           files: [file],
         });
         return;
       }
-      setInfo("Your browser does not support direct image sharing. Tap Download QR Code Image, then send the image in WhatsApp.");
+      setInfo("Your browser does not support direct image sharing. Tap Download QR Pass, then send the image in WhatsApp.");
     } catch (e) {
       if (e?.name !== "AbortError") {
-        setInfo("Tap Download QR Code Image, then send the saved QR image directly in WhatsApp.");
+        setInfo("Tap Download QR Pass, then send the saved entry pass image directly in WhatsApp.");
       }
     }
   };
@@ -63,7 +75,12 @@ function FamilyQrSheet({ family, onClose, onChanged }) {
     try {
       const res = await api(`/api/families/${family.id}/qr/regenerate`, { method: "POST" });
       setQrData(res);
-      setInfo("New family QR code generated.");
+      const pass = await renderFamilyEntryPass({
+        familyName: res.familyName || family.familyName,
+        qrDataUrl: res.qr,
+      });
+      setPassUrl(pass);
+      setInfo("New family entry pass generated.");
       onChanged();
     } catch (e) {
       setError(e.message);
@@ -123,24 +140,22 @@ function FamilyQrSheet({ family, onClose, onChanged }) {
       {error && <p role="alert" className="mt-3 rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">{error}</p>}
       {info && <p role="status" className="mt-3 rounded-xl bg-[#FFF4D6] px-4 py-3 text-xs text-[#6B4E00]">{info}</p>}
 
-      {!loading && qrData?.qr && (
+      {!loading && shareImageUrl && (
         <div className="mt-4 space-y-3">
-          <div className="flex flex-col items-center rounded-2xl border-2 border-[#C9A961]/40 bg-white p-4 text-center shadow-sm">
+          <div className="overflow-hidden rounded-2xl border-2 border-[#C9A961]/50 bg-[#0B4D3A] shadow-md">
             <img
-              src={qrData.qr}
-              alt={`Reception QR code for ${family.familyName}`}
-              className="h-56 w-56 rounded-xl border border-[#0B4D3A]/10"
+              src={shareImageUrl}
+              alt={`Family Entry Pass for ${family.familyName}`}
+              className="w-full h-auto block"
             />
-            <p className="mt-2 text-sm font-semibold text-[#0B4D3A]">{family.familyName}</p>
-            <p className="text-xs text-[#12332A]/60">Present this QR code image at the reception entrance</p>
           </div>
 
-          <a href={qrData.qr} download={fileName} className={`${btn} bg-[#0B4D3A] text-[#FBF8F1] shadow-md`}>
-            <Download size={20} /> Download QR Code Image
+          <a href={shareImageUrl} download={fileName} className={`${btn} bg-[#0B4D3A] text-[#FBF8F1] shadow-md`}>
+            <Download size={20} /> Download QR Pass
           </a>
 
           <button onClick={shareQrImage} className={`${btn} bg-[#25D366] text-white shadow-md`}>
-            <MessageCircle size={20} /> Share QR Image on WhatsApp
+            <MessageCircle size={20} /> Share via WhatsApp
           </button>
 
           <button onClick={regenerate} disabled={busy} className={`${btn} border-2 border-[#C9A961] text-[#0B4D3A] bg-white disabled:opacity-50`}>
