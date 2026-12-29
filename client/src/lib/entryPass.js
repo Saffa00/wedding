@@ -165,7 +165,7 @@ export async function renderFamilyEntryPass({ familyName, qrDataUrl }) {
 
   ctx.fillStyle = IVORY;
   ctx.font = "600 32px ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
-  ctx.fillText("31 December 2026  •  6:00 PM", W / 2, infoY + 90);
+  ctx.fillText("31 December 2026  •  4:00 PM", W / 2, infoY + 90);
 
   // Subtle horizontal separator
   ctx.strokeStyle = "rgba(201, 169, 97, 0.25)";
@@ -181,7 +181,7 @@ export async function renderFamilyEntryPass({ familyName, qrDataUrl }) {
 
   ctx.fillStyle = IVORY;
   ctx.font = "600 32px ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
-  ctx.fillText("Sussex Village, Ocean View", W / 2, infoY + 198);
+  ctx.fillText("Ocean View, Sussex", W / 2, infoY + 198);
 
   // 8. Footer instruction
   ctx.fillStyle = "rgba(251, 248, 241, 0.9)";

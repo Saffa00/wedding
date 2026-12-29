@@ -55,7 +55,7 @@ function FamilyQrSheet({ family, onClose, onChanged }) {
       if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
         await navigator.share({
           title: `${family.familyName} · Berchelle Family Entry Pass`,
-          text: `${family.familyName} — Berchelle Reception Family Entry Pass (31 December 2026, 6:00 PM at Sussex Village, Ocean View). Please present this QR code at the reception entrance.`,
+          text: `${family.familyName} — Berchelle Reception Family Entry Pass (31 December 2026, 4:00 PM at Ocean View, Sussex). Please present this QR code at the reception entrance.`,
           files: [file],
         });
         return;
