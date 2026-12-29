@@ -25,15 +25,23 @@ export default function PwaUpdatePrompt() {
     const reloadOnce = () => {
       if (reloaded) return;
       reloaded = true;
-      window.location.reload();
+      setNeedRefresh(false);
+      window.location.replace(window.location.href);
     };
+
     navigator.serviceWorker?.addEventListener("controllerchange", reloadOnce, { once: true });
+
     try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: "SKIP_WAITING" });
+      }
       await updateServiceWorker(true);
     } catch {
       // fallback reload below
     }
-    setTimeout(reloadOnce, 1200);
+
+    setTimeout(reloadOnce, 1800);
   };
 
   return (
