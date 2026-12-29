@@ -10,52 +10,65 @@ export const roleHome = (role) => (role === "admin" ? "/admin" : "/usher");
 export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null); // { id, full_name, role }
   const [loading, setLoading] = useState(true);
+  const [backendError, setBackendError] = useState("");
 
   const loadProfile = useCallback(async () => {
     try {
       const p = await api("/api/me");
       setProfile(p);
+      setBackendError("");
       return p;
     } catch (e) {
       // Signed in to Supabase but not a staff account, or the session is invalid
-      if (e.status === 401 || e.status === 403) await supabase.auth.signOut();
-      setProfile(null);
+      if (e.status === 401 || e.status === 403) {
+        await supabase.auth.signOut();
+        setProfile(null);
+      } else {
+        setBackendError(e.message || "Could not connect to Berchelle Reception server.");
+      }
       throw e;
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
+  const initSession = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setLoading(false);
       return;
     }
-    // Safety net: never leave the app stuck on the loading spinner forever
+    setLoading(true);
+    setBackendError("");
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session) {
+        await loadProfile();
+      }
+    } catch (e) {
+      console.warn("Could not load staff profile:", e.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [loadProfile]);
+
+  useEffect(() => {
+    let active = true;
     const safetyTimer = setTimeout(() => {
       if (active) setLoading(false);
-    }, 15000);
+    }, 65000);
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (data?.session) {
-        try {
-          await loadProfile();
-        } catch (e) {
-          console.warn("Could not load staff profile:", e.message);
-        }
-      }
-      if (active) setLoading(false);
-    }).catch(() => {
-      if (active) setLoading(false);
-    });
+    initSession();
+
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") setProfile(null);
+      if (event === "SIGNED_OUT") {
+        setProfile(null);
+        setBackendError("");
+      }
     });
     return () => {
       active = false;
       clearTimeout(safetyTimer);
       sub?.subscription?.unsubscribe();
     };
-  }, [loadProfile]);
+  }, [initSession]);
 
   const signIn = async (email, password) => {
     if (!isSupabaseConfigured) {
@@ -82,7 +95,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ profile, loading, signIn, signOut, loadProfile }}>
+    <AuthContext.Provider value={{ profile, loading, backendError, retryConnection: initSession, signIn, signOut, loadProfile }}>
       {children}
     </AuthContext.Provider>
   );

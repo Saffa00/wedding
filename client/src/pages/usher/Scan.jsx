@@ -584,8 +584,11 @@ export default function Scan() {
     );
   };
 
+  const confirmLockRef = useRef(false);
+
   const confirm = async () => {
-    if (!selectedIds.length) return;
+    if (!selectedIds.length || confirmLockRef.current) return;
+    confirmLockRef.current = true;
     setPhase("confirming");
     const byToken = !!family?.token;
     try {
@@ -606,6 +609,8 @@ export default function Scan() {
           : e.message || "Check-in failed."
       );
       setPhase("problem");
+    } finally {
+      confirmLockRef.current = false;
     }
   };
 
