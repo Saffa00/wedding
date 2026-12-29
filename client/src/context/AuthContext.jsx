@@ -30,6 +30,11 @@ export function AuthProvider({ children }) {
       setLoading(false);
       return;
     }
+    // Safety net: never leave the app stuck on the loading spinner forever
+    const safetyTimer = setTimeout(() => {
+      if (active) setLoading(false);
+    }, 15000);
+
     supabase.auth.getSession().then(async ({ data }) => {
       if (data?.session) {
         try {
@@ -47,6 +52,7 @@ export function AuthProvider({ children }) {
     });
     return () => {
       active = false;
+      clearTimeout(safetyTimer);
       sub?.subscription?.unsubscribe();
     };
   }, [loadProfile]);

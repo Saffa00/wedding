@@ -19,7 +19,7 @@ export class ApiError extends Error {
 
 // Calls the Express backend with the current session token.
 // Never fakes a result when offline.
-export async function api(path, { method = "GET", body } = {}) {
+export async function api(path, { method = "GET", body, timeoutMs = 25000 } = {}) {
   if (!navigator.onLine) {
     throw new ApiError("You are offline. Connect to the internet and try again.", 0);
   }
@@ -29,11 +29,15 @@ export async function api(path, { method = "GET", body } = {}) {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
       method,
       cache: "no-store",
+      signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -41,7 +45,12 @@ export async function api(path, { method = "GET", body } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
+    if (err?.name === "AbortError") {
+      throw new ApiError(`The server at ${BASE} is taking too long to respond (waking up). Please tap Retry.`, 0);
+    }
     throw new ApiError(`Cannot reach the backend server at ${BASE}. Ensure Render is online.`, 0);
+  } finally {
+    clearTimeout(timer);
   }
 
   const text = await res.text();
