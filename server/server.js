@@ -93,9 +93,35 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
   res.status(500).json({ error: "Something went wrong. Please try again." });
 });
 
+// Short-lived in-memory caches to avoid redundant Supabase Auth & QR generation work
+const authCache = new Map(); // jwt -> { user, exp }
+const qrCache = new Map();   // qr_token -> dataUrl
+
+const getCachedQr = async (token) => {
+  const hit = qrCache.get(token);
+  if (hit) return hit;
+  const dataUrl = await QRCode.toDataURL(token, {
+    width: 480,
+    margin: 2,
+    errorCorrectionLevel: "M",
+    color: { dark: "#0B4D3A", light: "#FFFFFF" },
+  });
+  if (qrCache.size > 500) qrCache.clear();
+  qrCache.set(token, dataUrl);
+  return dataUrl;
+};
+
 const requireRole = (...roles) => async (req, res, next) => {
   const jwt = (req.headers.authorization || "").replace(/^Bearer /, "");
   if (!jwt) return res.status(401).json({ error: "Sign in required." });
+
+  const cached = authCache.get(jwt);
+  if (cached && cached.exp > Date.now()) {
+    if (!roles.includes(cached.user.role)) return res.status(403).json({ error: "You do not have access." });
+    req.user = cached.user;
+    return next();
+  }
+
   const { data, error } = await db.auth.getUser(jwt);
   if (error || !data?.user) return res.status(401).json({ error: "Session expired. Sign in again." });
   if (data.user.banned_until && new Date(data.user.banned_until) > new Date()) return res.status(403).json({ error: "This account has been disabled." });
@@ -105,6 +131,8 @@ const requireRole = (...roles) => async (req, res, next) => {
     ...profile,
     must_change_password: !!data.user.user_metadata?.must_change_password,
   };
+  if (authCache.size > 200) authCache.clear();
+  authCache.set(jwt, { user: req.user, exp: Date.now() + 30_000 });
   next();
 };
 const staff = requireRole("admin", "usher");
@@ -372,13 +400,14 @@ app.patch("/api/families/:id", admin, wrap(async (req, res) => {
   }
 
   const toUpdate = cleanedMembers.filter((m) => m.id);
-  for (const m of toUpdate) {
-    const { error } = await db
-      .from("family_members")
-      .update({ full_name: m.fullName })
-      .eq("id", m.id)
-      .eq("family_id", familyId);
-    if (error) throw error;
+  if (toUpdate.length) {
+    const results = await Promise.all(
+      toUpdate.map((m) =>
+        db.from("family_members").update({ full_name: m.fullName }).eq("id", m.id).eq("family_id", familyId)
+      )
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw failed.error;
   }
 
   const toInsert = cleanedMembers.filter((m) => !m.id);
@@ -413,12 +442,7 @@ app.get("/api/families/:id/qr", admin, wrap(async (req, res) => {
     .single();
   if (error || !fam) return res.status(404).json({ error: "Family not found." });
 
-  const qr = await QRCode.toDataURL(fam.qr_token, {
-    width: 480,
-    margin: 2,
-    errorCorrectionLevel: "M",
-    color: { dark: "#0B4D3A", light: "#FFFFFF" },
-  });
+  const qr = await getCachedQr(fam.qr_token);
   res.json({ id: fam.id, familyName: fam.family_name, qrStatus: fam.qr_status, qr });
 }));
 
@@ -432,12 +456,7 @@ app.post("/api/families/:id/qr/regenerate", admin, wrap(async (req, res) => {
     .single();
   if (error || !fam) return res.status(404).json({ error: "Family not found." });
 
-  const qr = await QRCode.toDataURL(qrToken, {
-    width: 480,
-    margin: 2,
-    errorCorrectionLevel: "M",
-    color: { dark: "#0B4D3A", light: "#FFFFFF" },
-  });
+  const qr = await getCachedQr(qrToken);
   res.json({ id: fam.id, familyName: fam.family_name, qrStatus: fam.qr_status, qr });
 }));
 
