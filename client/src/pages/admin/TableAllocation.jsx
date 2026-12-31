@@ -108,6 +108,7 @@ export default function TableAllocation() {
   const [familyQ, setFamilyQ] = useState("");
   const [selectedFamilyId, setSelectedFamilyId] = useState("");
   const [selectedTableId, setSelectedTableId] = useState("");
+  const [manageTableId, setManageTableId] = useState("");
   const [tableModal, setTableModal] = useState(null); // null | "new" | table
   const [deleteTableTarget, setDeleteTableTarget] = useState(null);
   const [overridePrompt, setOverridePrompt] = useState(null); // { payload, message }
@@ -151,6 +152,11 @@ export default function TableAllocation() {
   const activeFamily = useMemo(
     () => fList.find((f) => f.id === selectedFamilyId) || null,
     [fList, selectedFamilyId]
+  );
+
+  const managedTable = useMemo(
+    () => tList.find((t) => t.id === manageTableId) || null,
+    [tList, manageTableId]
   );
 
   const reloadAll = () => {
@@ -239,7 +245,7 @@ export default function TableAllocation() {
       {error && <p role="alert" className="rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">{error}</p>}
       {msg && <p role="status" className="rounded-xl bg-[#0B4D3A]/10 px-4 py-3 text-sm text-[#0B4D3A] font-medium">{msg}</p>}
 
-      {/* Table Management Overview */}
+      {/* Table Management Overview (Dropdown) */}
       <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#0B4D3A]/5 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-2xl text-[#0B4D3A] flex items-center gap-2" style={serif}>
@@ -251,45 +257,60 @@ export default function TableAllocation() {
         </div>
 
         {tList.length ? (
-          <ul className="space-y-2.5">
-            {tList.map((t) => {
-              const full = t.seated >= t.capacity;
-              const ratio = Math.min(100, Math.round((t.seated / t.capacity) * 100));
-              return (
-                <li
-                  key={t.id}
-                  className="rounded-2xl bg-[#FBF8F1] p-4 border border-[#0B4D3A]/10 flex items-center justify-between gap-3"
-                >
-                  <button
-                    onClick={() => setTableModal(t)}
-                    className="flex-1 min-w-0 text-left"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#0B4D3A] truncate">
-                        Table {t.number}{t.label ? ` · ${t.label}` : ""}
-                      </span>
-                      <Chip tone={full ? "bad" : "good"}>
-                        {t.seated}/{t.capacity}{full ? " Full" : ""}
-                      </Chip>
-                    </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#0B4D3A]/10">
-                      <div className={`h-full rounded-full ${full ? "bg-[#8A1F1F]" : "bg-[#0B4D3A]"}`} style={{ width: `${ratio}%` }} />
-                    </div>
-                  </button>
+          <div className="space-y-3">
+            <select
+              value={manageTableId}
+              onChange={(e) => setManageTableId(e.target.value)}
+              aria-label="Select a table to manage"
+              className={field}
+            >
+              <option value="">-- Select a table to view, edit, or delete ({tList.length}) --</option>
+              {tList.map((t) => {
+                const full = t.seated >= t.capacity;
+                return (
+                  <option key={t.id} value={t.id}>
+                    Table {t.number}{t.label ? ` · ${t.label}` : ""} — {t.seated}/{t.capacity} seats{full ? " (Full)" : ""}
+                  </option>
+                );
+              })}
+            </select>
 
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTableTarget(t)}
-                    aria-label={`Delete Table ${t.number}`}
-                    title={`Delete Table ${t.number}`}
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#8A1F1F] hover:bg-[#FBEAEA] transition-colors"
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                </li>
+            {managedTable && (() => {
+              const full = managedTable.seated >= managedTable.capacity;
+              const ratio = Math.min(100, Math.round((managedTable.seated / managedTable.capacity) * 100));
+              return (
+                <div className="rounded-2xl bg-[#FBF8F1] p-4 border border-[#0B4D3A]/10 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#0B4D3A]">
+                      Table {managedTable.number}{managedTable.label ? ` · ${managedTable.label}` : ""}
+                    </span>
+                    <Chip tone={full ? "bad" : "good"}>
+                      {managedTable.seated}/{managedTable.capacity}{full ? " Full" : ""}
+                    </Chip>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0B4D3A]/10">
+                    <div className={`h-full rounded-full ${full ? "bg-[#8A1F1F]" : "bg-[#0B4D3A]"}`} style={{ width: `${ratio}%` }} />
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setTableModal(managedTable)}
+                      className="flex-1 min-h-[42px] rounded-xl border border-[#0B4D3A]/20 bg-white text-xs font-semibold text-[#0B4D3A]"
+                    >
+                      Edit Table
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTableTarget(managedTable)}
+                      className="min-h-[42px] px-4 rounded-xl bg-[#FBEAEA] text-xs font-semibold text-[#8A1F1F] flex items-center gap-1.5"
+                    >
+                      <Trash2 size={15} /> Delete
+                    </button>
+                  </div>
+                </div>
               );
-            })}
-          </ul>
+            })()}
+          </div>
         ) : (
           <p className="text-sm text-[#12332A]/60 py-4 text-center">
             No tables created yet. Tap <strong>Add Table</strong> to set up reception tables.
