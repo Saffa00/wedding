@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import Sheet from "../../components/Sheet";
 import Chip from "../../components/Chip";
 import { api } from "../../lib/api";
-import { parseGuestFile } from "../../lib/importGuests";
+import { parseGuestFile, parseTextLinesToFamilies } from "../../lib/importGuests";
 import { useLive } from "../usher/Home";
 
 const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 };
@@ -198,11 +198,24 @@ function FamilySheet({ family, onClose, onSaved }) {
 
 function ImportSheet({ onClose, onImported }) {
   const fileRef = useRef(null);
+  const [mode, setMode] = useState("paste"); // paste | file
+  const [pasteText, setPasteText] = useState("");
   const [parsed, setParsed] = useState([]);
   const [fileName, setFileName] = useState("");
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const handlePasteChange = (e) => {
+    const val = e.target.value;
+    setPasteText(val);
+    setError("");
+    if (!val.trim()) {
+      setParsed([]);
+      return;
+    }
+    setParsed(parseTextLinesToFamilies(val));
+  };
 
   const handleFile = async (e) => {
     const file = e.target.files?.[0];
@@ -252,23 +265,57 @@ function ImportSheet({ onClose, onImported }) {
   const totalPeople = parsed.reduce((n, f) => n + f.members.length, 0);
 
   return (
-    <Sheet title="Upload Guest File" onClose={onClose}>
+    <Sheet title="Import Guests" onClose={onClose}>
       <div className="space-y-4">
-        <p className="text-sm text-[#12332A]/75">
-          Upload a <strong>Word (.docx)</strong>, <strong>Excel (.xlsx, .xls, .csv)</strong>, or <strong>PDF (.pdf)</strong> file containing family, individual, or partner names and optional table numbers.
-        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => { setMode("paste"); setError(""); }}
+            className={`min-h-[44px] rounded-xl text-sm font-medium ${mode === "paste" ? "bg-[#0B4D3A] text-[#FBF8F1]" : "bg-white border border-[#0B4D3A]/20 text-[#0B4D3A]"}`}
+          >
+            Paste from Word
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMode("file"); setError(""); }}
+            className={`min-h-[44px] rounded-xl text-sm font-medium ${mode === "file" ? "bg-[#0B4D3A] text-[#FBF8F1]" : "bg-white border border-[#0B4D3A]/20 text-[#0B4D3A]"}`}
+          >
+            Upload File
+          </button>
+        </div>
 
-        <label className={`${btn} border-2 border-dashed border-[#C9A961] bg-white text-[#0B4D3A] flex items-center justify-center gap-2 cursor-pointer`}>
-          <Upload size={20} />
-          {parsing ? "Reading file..." : fileName ? `Selected: ${fileName}` : "Choose Word, Excel, or PDF"}
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".xlsx,.xls,.csv,.docx,.pdf"
-            className="hidden"
-            onChange={handleFile}
-          />
-        </label>
+        {mode === "paste" ? (
+          <div className="space-y-2">
+            <p className="text-xs text-[#12332A]/75">
+              Copy your guest list from <strong>MS Word</strong> and paste it below (e.g. family heading followed by member names).
+            </p>
+            <textarea
+              rows={6}
+              value={pasteText}
+              onChange={handlePasteChange}
+              placeholder={"KOSIA FAMILY (Table 5)\n1. John Kosia\n2. Mary Kosia\n3. Peter Kosia"}
+              className="w-full rounded-2xl border border-[#0B4D3A]/20 bg-white p-3.5 text-sm text-[#12332A] focus:outline-none focus:ring-2 focus:ring-[#C9A961]"
+            />
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-[#12332A]/75">
+              Upload a <strong>Word (.docx)</strong>, <strong>Excel (.xlsx, .xls, .csv)</strong>, or <strong>PDF (.pdf)</strong> file containing family, individual, or partner names and optional table numbers.
+            </p>
+
+            <label className={`${btn} border-2 border-dashed border-[#C9A961] bg-white text-[#0B4D3A] flex items-center justify-center gap-2 cursor-pointer`}>
+              <Upload size={20} />
+              {parsing ? "Reading file..." : fileName ? `Selected: ${fileName}` : "Choose Word, Excel, or PDF"}
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".xlsx,.xls,.csv,.docx,.pdf"
+                className="hidden"
+                onChange={handleFile}
+              />
+            </label>
+          </div>
+        )}
 
         {error && <p role="alert" className="rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">{error}</p>}
 

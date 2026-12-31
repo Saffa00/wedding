@@ -5,7 +5,7 @@ import * as pdfjsLib from "pdfjs-dist";
 // Use CDN worker matching installed pdfjs-dist version so Vite bundling stays fast
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
-function parseTextLinesToFamilies(text) {
+export function parseTextLinesToFamilies(text) {
   const lines = String(text || "")
     .split(/\r?\n/)
     .map((l) => l.trim())
