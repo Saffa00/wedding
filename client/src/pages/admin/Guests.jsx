@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
-import { Plus, QrCode, Search, Trash2, Users } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { FileSpreadsheet, Plus, QrCode, Search, Trash2, Upload, Users } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import Sheet from "../../components/Sheet";
 import Chip from "../../components/Chip";
 import { api } from "../../lib/api";
+import { parseGuestFile } from "../../lib/importGuests";
 import { useLive } from "../usher/Home";
 
 const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif", fontWeight: 600 };
@@ -12,6 +13,7 @@ const btn = "w-full min-h-[52px] rounded-2xl font-medium active:scale-[0.98] tra
 
 function FamilySheet({ family, onClose, onSaved }) {
   const [familyName, setFamilyName] = useState(family?.familyName ?? "");
+  const [tableNumber, setTableNumber] = useState(family?.tableNumber ?? "");
   const [members, setMembers] = useState(
     family?.members?.length
       ? family.members.map((m) => ({
@@ -50,6 +52,7 @@ function FamilySheet({ family, onClose, onSaved }) {
         method: family ? "PATCH" : "POST",
         body: {
           familyName: familyName.trim(),
+          tableNumber: tableNumber.trim() || null,
           members: validMembers.map((m) => ({ id: m.id, fullName: m.fullName.trim() })),
         },
       });
@@ -96,19 +99,34 @@ function FamilySheet({ family, onClose, onSaved }) {
   return (
     <Sheet title={family ? "Edit family" : "Register family"} onClose={onClose}>
       <form onSubmit={save} className="space-y-4" noValidate>
-        <div>
-          <label htmlFor="fam-name" className="mb-1.5 block text-sm font-medium">
-            Family / Household name
-          </label>
-          <input
-            id="fam-name"
-            value={familyName}
-            onChange={(e) => setFamilyName(e.target.value)}
-            placeholder="e.g. KOSIA FAMILY"
-            autoComplete="off"
-            autoCapitalize="words"
-            className={field}
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="sm:col-span-2">
+            <label htmlFor="fam-name" className="mb-1.5 block text-sm font-medium">
+              Family / Household name
+            </label>
+            <input
+              id="fam-name"
+              value={familyName}
+              onChange={(e) => setFamilyName(e.target.value)}
+              placeholder="e.g. KOSIA FAMILY"
+              autoComplete="off"
+              autoCapitalize="words"
+              className={field}
+            />
+          </div>
+          <div>
+            <label htmlFor="fam-table" className="mb-1.5 block text-sm font-medium">
+              Table number
+            </label>
+            <input
+              id="fam-table"
+              value={tableNumber}
+              onChange={(e) => setTableNumber(e.target.value)}
+              placeholder="e.g. 5 or VIP"
+              autoComplete="off"
+              className={field}
+            />
+          </div>
         </div>
 
         <div className="space-y-2.5">
@@ -178,11 +196,117 @@ function FamilySheet({ family, onClose, onSaved }) {
   );
 }
 
+function ImportSheet({ onClose, onImported }) {
+  const fileRef = useRef(null);
+  const [parsed, setParsed] = useState([]);
+  const [fileName, setFileName] = useState("");
+  const [parsing, setParsing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    setParsing(true);
+    setError("");
+    setParsed([]);
+    try {
+      const families = await parseGuestFile(file);
+      if (!families.length) {
+        setError("No families or guest names were found in that file.");
+      } else {
+        setParsed(families);
+      }
+    } catch (err) {
+      setError(err.message || "Could not read that file.");
+    } finally {
+      setParsing(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const confirmImport = async () => {
+    if (!parsed.length) return;
+    setSaving(true);
+    setError("");
+    try {
+      for (const fam of parsed) {
+        await api("/api/families", {
+          method: "POST",
+          body: {
+            familyName: fam.familyName,
+            tableNumber: fam.tableNumber || null,
+            members: fam.members,
+          },
+        });
+      }
+      onImported();
+    } catch (err) {
+      setError(err.message || "Failed to import some families.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const totalPeople = parsed.reduce((n, f) => n + f.members.length, 0);
+
+  return (
+    <Sheet title="Upload Guest File" onClose={onClose}>
+      <div className="space-y-4">
+        <p className="text-sm text-[#12332A]/75">
+          Upload a <strong>Word (.docx)</strong>, <strong>Excel (.xlsx, .xls, .csv)</strong>, or <strong>PDF (.pdf)</strong> file containing family, individual, or partner names and optional table numbers.
+        </p>
+
+        <label className={`${btn} border-2 border-dashed border-[#C9A961] bg-white text-[#0B4D3A] flex items-center justify-center gap-2 cursor-pointer`}>
+          <Upload size={20} />
+          {parsing ? "Reading file..." : fileName ? `Selected: ${fileName}` : "Choose Word, Excel, or PDF"}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xlsx,.xls,.csv,.docx,.pdf"
+            className="hidden"
+            onChange={handleFile}
+          />
+        </label>
+
+        {error && <p role="alert" className="rounded-xl bg-[#FBEAEA] px-4 py-3 text-sm text-[#8A1F1F]">{error}</p>}
+
+        {parsed.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#0B4D3A]">
+              Preview: {parsed.length} {parsed.length === 1 ? "family" : "families"} · {totalPeople} members
+            </p>
+            <ul className="max-h-56 overflow-y-auto space-y-2 pr-1">
+              {parsed.map((f, i) => (
+                <li key={`${f.familyName}-${i}`} className="rounded-2xl bg-white p-3 border border-[#0B4D3A]/10 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#0B4D3A]">{f.familyName}</span>
+                    {f.tableNumber && <span className="text-xs font-medium text-[#6B4E00]">Table {f.tableNumber}</span>}
+                  </div>
+                  <p className="text-xs text-[#12332A]/70 mt-1">{f.members.join(", ")}</p>
+                </li>
+              ))}
+            </ul>
+            <button
+              onClick={confirmImport}
+              disabled={saving}
+              className={`${btn} bg-[#0B4D3A] text-[#FBF8F1] disabled:opacity-50`}
+            >
+              {saving ? "Importing..." : `Import ${parsed.length} ${parsed.length === 1 ? "Family" : "Families"}`}
+            </button>
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
 export default function Guests() {
   const navigate = useNavigate();
   const families = useLive("/api/families", 60000);
   const [q, setQ] = useState("");
-  const [sheet, setSheet] = useState(null); // null | "new" | family
+  const [sheet, setSheet] = useState(null); // null | "new" | "import" | family
 
   const all = families.data ?? [];
   const totalMembers = useMemo(() => all.reduce((n, f) => n + f.registeredCount, 0), [all]);
@@ -193,6 +317,7 @@ export default function Guests() {
     return all.filter(
       (f) =>
         f.familyName.toLowerCase().includes(needle) ||
+        (f.tableNumber || "").toLowerCase().includes(needle) ||
         f.members.some((m) => m.fullName.toLowerCase().includes(needle))
     );
   }, [all, q]);
@@ -217,12 +342,20 @@ export default function Guests() {
             </p>
           )}
         </div>
-        <button
-          onClick={() => setSheet("new")}
-          className="flex min-h-[48px] shrink-0 items-center gap-2 rounded-2xl bg-[#0B4D3A] px-4 font-medium text-[#FBF8F1]"
-        >
-          <Plus size={20} /> Add family
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setSheet("import")}
+            className="flex min-h-[48px] items-center gap-1.5 rounded-2xl border-2 border-[#C9A961] bg-white px-3.5 text-sm font-medium text-[#0B4D3A]"
+          >
+            <FileSpreadsheet size={18} /> Upload
+          </button>
+          <button
+            onClick={() => setSheet("new")}
+            className="flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#0B4D3A] px-4 text-sm font-medium text-[#FBF8F1]"
+          >
+            <Plus size={18} /> Add family
+          </button>
+        </div>
       </div>
 
       <div className="relative">
@@ -232,8 +365,8 @@ export default function Guests() {
           inputMode="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search by family or member name"
-          aria-label="Search families or members"
+          placeholder="Search by family, individual, partner, or table"
+          aria-label="Search families, individuals, partners, or tables"
           className={`${field} pl-12`}
         />
       </div>
@@ -278,6 +411,7 @@ export default function Guests() {
 
             <div className="flex flex-wrap gap-1.5">
               {f.qrStatus === "revoked" ? <Chip tone="bad">QR Revoked</Chip> : <Chip tone="good">QR Active</Chip>}
+              {f.tableNumber && <Chip>Table {f.tableNumber}</Chip>}
               {f.presentCount > 0 && <Chip tone="warn">{f.presentCount}/{f.registeredCount} arrived</Chip>}
             </div>
 
@@ -288,7 +422,17 @@ export default function Guests() {
         ))}
       </ul>
 
-      {sheet && (
+      {sheet === "import" && (
+        <ImportSheet
+          onClose={() => setSheet(null)}
+          onImported={() => {
+            setSheet(null);
+            families.reload();
+          }}
+        />
+      )}
+
+      {sheet && sheet !== "import" && (
         <FamilySheet
           family={sheet === "new" ? null : sheet}
           onClose={() => setSheet(null)}

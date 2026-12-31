@@ -173,6 +173,7 @@ const shapeFamily = (f) => {
   return {
     id: f.id,
     familyName: f.family_name,
+    tableNumber: f.table_number ?? "",
     qrStatus: f.qr_status,
     createdAt: f.created_at,
     registeredCount: members.length,
@@ -182,7 +183,7 @@ const shapeFamily = (f) => {
   };
 };
 
-const FAMILY_SELECT = "id, family_name, qr_status, created_at, family_members(id, full_name, attendance_status, checked_in_at, created_at, profiles(full_name))";
+const FAMILY_SELECT = "id, family_name, table_number, qr_status, created_at, family_members(id, full_name, attendance_status, checked_in_at, created_at, profiles(full_name))";
 
 app.post("/api/scan/verify", staff, wrap(async (req, res) => {
   const token = readToken(req.body?.token);
@@ -310,6 +311,7 @@ app.get("/api/families", staff, wrap(async (_req, res) => {
 
 app.post("/api/families", admin, wrap(async (req, res) => {
   const familyName = String(req.body?.familyName ?? "").trim();
+  const tableNumber = String(req.body?.tableNumber ?? "").trim() || null;
   const rawMembers = Array.isArray(req.body?.members) ? req.body.members : [];
   const memberNames = rawMembers
     .map((m) => String(typeof m === "string" ? m : m?.fullName ?? "").trim())
@@ -328,7 +330,7 @@ app.post("/api/families", admin, wrap(async (req, res) => {
   const qrToken = newToken();
   const { data: fam, error: famErr } = await db
     .from("families")
-    .insert({ family_name: familyName, qr_token: qrToken, qr_status: "active" })
+    .insert({ family_name: familyName, table_number: tableNumber, qr_token: qrToken, qr_status: "active" })
     .select("id")
     .single();
   if (famErr) throw famErr;
@@ -361,6 +363,7 @@ app.post("/api/families", admin, wrap(async (req, res) => {
 app.patch("/api/families/:id", admin, wrap(async (req, res) => {
   const familyId = req.params.id;
   const familyName = String(req.body?.familyName ?? "").trim();
+  const tableNumber = "tableNumber" in (req.body ?? {}) ? (String(req.body.tableNumber ?? "").trim() || null) : undefined;
   const rawMembers = Array.isArray(req.body?.members) ? req.body.members : [];
 
   if (!familyName || familyName.length > 120) {
@@ -378,9 +381,12 @@ app.patch("/api/families/:id", admin, wrap(async (req, res) => {
     return res.status(400).json({ error: "A family must have at least one member." });
   }
 
+  const famUpdate = { family_name: familyName };
+  if (tableNumber !== undefined) famUpdate.table_number = tableNumber;
+
   const { error: famErr } = await db
     .from("families")
-    .update({ family_name: familyName })
+    .update(famUpdate)
     .eq("id", familyId);
   if (famErr) throw famErr;
 

@@ -785,6 +785,7 @@ export default function Scan() {
                   <h1 className="text-3xl text-[#0B4D3A]" style={serif}>{family.familyName}</h1>
                   <p className="text-xs text-[#12332A]/70 mt-0.5">
                     Total Registered Members: <strong>{total}</strong>
+                    {family.tableNumber ? ` · Table ${family.tableNumber}` : ""}
                   </p>
                 </div>
                 <button onClick={scanNext} aria-label="Close" className="h-10 w-10 grid place-items-center text-[#12332A]/60">

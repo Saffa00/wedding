@@ -37,6 +37,7 @@ export default function Reports() {
 
   const exportFamilies = () => downloadCsv(`berchelle-reception-families-${stamp()}.csv`, toCsv(fList, [
     { label: "Family Name", value: (f) => f.familyName },
+    { label: "Table Number", value: (f) => f.tableNumber || "" },
     { label: "Registered Members", value: (f) => f.registeredCount },
     { label: "Present", value: (f) => f.presentCount },
     { label: "Absent", value: (f) => f.absentCount },

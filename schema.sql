@@ -63,12 +63,14 @@ create index check_ins_time_idx on public.check_ins(checked_in_at desc);
 -- ---------- family-based reception attendance ----------
 
 create table if not exists public.families (
-  id          uuid primary key default gen_random_uuid(),
-  family_name text not null,
-  qr_token    text not null unique,
-  qr_status   text not null default 'active' check (qr_status in ('active', 'revoked')),
-  created_at  timestamptz not null default now()
+  id           uuid primary key default gen_random_uuid(),
+  family_name  text not null,
+  table_number text,
+  qr_token     text not null unique,
+  qr_status    text not null default 'active' check (qr_status in ('active', 'revoked')),
+  created_at   timestamptz not null default now()
 );
+alter table public.families add column if not exists table_number text;
 
 create table if not exists public.family_members (
   id                uuid primary key default gen_random_uuid(),
