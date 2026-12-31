@@ -241,21 +241,10 @@ function LookupSheet({ onClose, onPick, onQuickCheckIn }) {
                           ) : (
                             <button
                               type="button"
-                              disabled={checkingId === m.id}
-                              onClick={async () => {
-                                setCheckingId(m.id);
-                                setMsg("");
-                                try {
-                                  await onQuickCheckIn(f, m);
-                                } catch (e) {
-                                  setMsg(e.message || "Could not check in.");
-                                } finally {
-                                  setCheckingId(null);
-                                }
-                              }}
-                              className="min-h-[36px] rounded-xl bg-[#0B4D3A] px-3 text-xs font-semibold text-[#FBF8F1] shrink-0 disabled:opacity-50"
+                              onClick={() => onQuickCheckIn(f, m)}
+                              className="min-h-[36px] rounded-xl bg-[#0B4D3A] px-3 text-xs font-semibold text-[#FBF8F1] shrink-0"
                             >
-                              {checkingId === m.id ? "Saving..." : "Check In"}
+                              Select
                             </button>
                           )}
                         </li>
@@ -622,18 +611,13 @@ export default function Scan() {
     setPhase("review");
   };
 
-  const quickCheckInMember = async (fam, member) => {
-    const res = await api("/api/scan/check-in-manual", {
-      method: "POST",
-      body: { familyId: fam.id, memberIds: [member.id] },
-    });
-    navigator.vibrate?.([40, 60, 40]);
+  const quickCheckInMember = (fam, member) => {
     setLookupOpen(false);
-    setFamily({ ...fam, familyName: member.fullName });
-    setSelectedIds([member.id]);
-    setCheckInResult(res);
-    setPhase("success");
-    successTimerRef.current = setTimeout(scanNext, 3000);
+    lockedRef.current = true;
+    setFamily(fam);
+    setSelectedIds(member.attendanceStatus === "present" ? [] : [member.id]);
+    setCheckInResult(null);
+    setPhase("review");
   };
 
   const toggleMember = (memberId) => {
