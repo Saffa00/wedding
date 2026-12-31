@@ -187,6 +187,34 @@ export default function TableAllocation() {
     }
   };
 
+  const createMichelleTables = async () => {
+    setBusy(true);
+    setError("");
+    setMsg("");
+    try {
+      const existingNums = new Set(tList.map((t) => Number(t.number)));
+      let created = 0;
+      for (let num = 15; num <= 23; num++) {
+        if (existingNums.has(num)) continue;
+        await api("/api/tables", {
+          method: "POST",
+          body: { number: num, capacity: 10, label: "Michelle's Guest List" },
+        });
+        created += 1;
+      }
+      setMsg(
+        created
+          ? `Created ${created} table${created === 1 ? "" : "s"} (Tables 15–23 for Michelle's Guest List).`
+          : "Tables 15–23 already exist."
+      );
+      reloadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const deleteTableDirect = async () => {
     if (!deleteTableTarget) return;
     setBusy(true);
@@ -247,13 +275,23 @@ export default function TableAllocation() {
 
       {/* Table Management Overview (Dropdown) */}
       <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#0B4D3A]/5 space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-2xl text-[#0B4D3A] flex items-center gap-2" style={serif}>
             <LayoutGrid size={20} className="text-[#C9A961]" /> Tables ({tList.length})
           </h2>
-          <button onClick={() => setTableModal("new")} className="text-xs font-semibold text-[#0B4D3A] underline">
-            + New Table
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={createMichelleTables}
+              className="text-xs font-semibold text-[#6B4E00] underline disabled:opacity-50"
+            >
+              + Michelle's Tables (15–23)
+            </button>
+            <button onClick={() => setTableModal("new")} className="text-xs font-semibold text-[#0B4D3A] underline">
+              + New Table
+            </button>
+          </div>
         </div>
 
         {tList.length ? (
