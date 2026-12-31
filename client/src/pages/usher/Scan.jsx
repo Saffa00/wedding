@@ -148,11 +148,12 @@ function useOnline() {
   return on;
 }
 
-/* ---------- manual family lookup sheet ---------- */
-function LookupSheet({ onClose, onPick }) {
+/* ---------- manual family & individual lookup sheet ---------- */
+function LookupSheet({ onClose, onPick, onQuickCheckIn }) {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState([]);
   const [msg, setMsg] = useState("");
+  const [checkingId, setCheckingId] = useState(null);
 
   useEffect(() => {
     if (q.trim().length < 2) {
@@ -201,27 +202,70 @@ function LookupSheet({ onClose, onPick }) {
           className="w-full min-h-[52px] rounded-2xl border border-[#0B4D3A]/20 bg-white px-4 text-base text-[#12332A] outline-none focus:ring-2 focus:ring-[#C9A961]"
         />
         {msg && <p className="mt-2 text-xs text-[#8A1F1F]">{msg}</p>}
-        <div className="mt-3 flex-1 overflow-y-auto space-y-2">
+        <div className="mt-3 flex-1 overflow-y-auto space-y-2.5">
           {rows.length === 0 && q.trim().length >= 2 && !msg && (
-            <p className="text-center text-sm text-[#12332A]/50 py-6">No families found</p>
+            <p className="text-center text-sm text-[#12332A]/50 py-6">No guests or families found</p>
           )}
-          {rows.map((f) => (
-            <button
-              key={f.id}
-              onClick={() => onPick(f)}
-              className="w-full text-left rounded-2xl bg-white border border-[#0B4D3A]/10 px-4 py-3 shadow-sm active:bg-[#FFF4D6] transition-colors"
-            >
-              <div className="flex items-center justify-between">
-                <p className="font-semibold text-[#0B4D3A]">{f.familyName}</p>
-                <span className="text-xs font-medium text-[#12332A]/70">
-                  {f.presentCount}/{f.registeredCount} present
-                </span>
+          {rows.map((f) => {
+            const needle = q.trim().toLowerCase();
+            const matchingMembers = f.members.filter((m) => m.fullName.toLowerCase().includes(needle));
+            return (
+              <div key={f.id} className="rounded-2xl bg-white border border-[#0B4D3A]/10 p-3 shadow-sm space-y-2">
+                <button
+                  type="button"
+                  onClick={() => onPick(f)}
+                  className="w-full text-left flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#0B4D3A] truncate">{f.familyName}</p>
+                    <p className="text-xs text-[#12332A]/60">
+                      {f.tableNumber ? `Table ${f.tableNumber} · ` : ""}
+                      {f.presentCount}/{f.registeredCount} present
+                    </p>
+                  </div>
+                  <span className="text-xs font-medium text-[#0B4D3A] underline shrink-0">Open Family</span>
+                </button>
+
+                {matchingMembers.length > 0 && (
+                  <ul className="space-y-1.5 border-t border-[#0B4D3A]/10 pt-2">
+                    {matchingMembers.map((m) => {
+                      const isPresent = m.attendanceStatus === "present";
+                      return (
+                        <li key={m.id} className="flex items-center justify-between gap-2 text-sm">
+                          <span className="truncate font-medium text-[#12332A]">
+                            {m.fullName}
+                            {m.tableNumber ? <span className="text-xs text-[#12332A]/55"> · Table {m.tableNumber}</span> : ""}
+                          </span>
+                          {isPresent ? (
+                            <span className="text-xs font-semibold text-[#0B4D3A] shrink-0">✓ Present</span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={checkingId === m.id}
+                              onClick={async () => {
+                                setCheckingId(m.id);
+                                setMsg("");
+                                try {
+                                  await onQuickCheckIn(f, m);
+                                } catch (e) {
+                                  setMsg(e.message || "Could not check in.");
+                                } finally {
+                                  setCheckingId(null);
+                                }
+                              }}
+                              className="min-h-[36px] rounded-xl bg-[#0B4D3A] px-3 text-xs font-semibold text-[#FBF8F1] shrink-0 disabled:opacity-50"
+                            >
+                              {checkingId === m.id ? "Saving..." : "Check In"}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
-              <p className="text-xs text-[#12332A]/60 mt-0.5 truncate">
-                {f.members.map((m) => m.fullName).join(", ")}
-              </p>
-            </button>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
@@ -576,6 +620,20 @@ export default function Scan() {
     setSelectedIds([]);
     setCheckInResult(null);
     setPhase("review");
+  };
+
+  const quickCheckInMember = async (fam, member) => {
+    const res = await api("/api/scan/check-in-manual", {
+      method: "POST",
+      body: { familyId: fam.id, memberIds: [member.id] },
+    });
+    navigator.vibrate?.([40, 60, 40]);
+    setLookupOpen(false);
+    setFamily({ ...fam, familyName: member.fullName });
+    setSelectedIds([member.id]);
+    setCheckInResult(res);
+    setPhase("success");
+    successTimerRef.current = setTimeout(scanNext, 3000);
   };
 
   const toggleMember = (memberId) => {
@@ -938,7 +996,7 @@ export default function Scan() {
         </div>
       )}
 
-      {lookupOpen && <LookupSheet onClose={closeLookup} onPick={pick} />}
+      {lookupOpen && <LookupSheet onClose={closeLookup} onPick={pick} onQuickCheckIn={quickCheckInMember} />}
 
       <style>{`
         @keyframes draw { to { stroke-dashoffset: 0 } }
