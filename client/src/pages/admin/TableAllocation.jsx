@@ -106,7 +106,8 @@ export default function TableAllocation() {
   const tables = useLive("/api/tables", 30000);
 
   const [familyQ, setFamilyQ] = useState("");
-  const [filter, setFilter] = useState("all"); // all | allocated | unassigned
+  const [selectedFamilyId, setSelectedFamilyId] = useState("");
+  const [selectedTableId, setSelectedTableId] = useState("");
   const [tableModal, setTableModal] = useState(null); // null | "new" | table
   const [deleteTableTarget, setDeleteTableTarget] = useState(null);
   const [overridePrompt, setOverridePrompt] = useState(null); // { payload, message }
@@ -137,19 +138,20 @@ export default function TableAllocation() {
 
   const filteredFamilies = useMemo(() => {
     const needle = familyQ.trim().toLowerCase();
-    return fList.filter((f) => {
-      const hasTable = !!f.tableId || !!f.tableNumber;
-      if (filter === "allocated" && !hasTable) return false;
-      if (filter === "unassigned" && hasTable) return false;
-      if (!needle) return true;
-      return (
+    if (!needle) return fList;
+    return fList.filter(
+      (f) =>
         f.familyName.toLowerCase().includes(needle) ||
         (f.qrToken || "").toLowerCase().includes(needle) ||
         (f.tableNumber || "").toLowerCase().includes(needle) ||
         f.members.some((m) => m.fullName.toLowerCase().includes(needle))
-      );
-    });
-  }, [fList, filter, familyQ]);
+    );
+  }, [fList, familyQ]);
+
+  const activeFamily = useMemo(
+    () => fList.find((f) => f.id === selectedFamilyId) || null,
+    [fList, selectedFamilyId]
+  );
 
   const reloadAll = () => {
     families.reload();
@@ -295,29 +297,13 @@ export default function TableAllocation() {
         )}
       </section>
 
-      {/* Family Table Allocation */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Family Table Allocation (Dropdown) */}
+      <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#0B4D3A]/5 space-y-4">
+        <div className="flex items-center justify-between">
           <h2 className="text-2xl text-[#0B4D3A] flex items-center gap-2" style={serif}>
-            <Users size={20} className="text-[#C9A961]" /> Families ({filteredFamilies.length})
+            <Users size={20} className="text-[#C9A961]" /> Assign Family to Table
           </h2>
-          <div className="flex gap-1.5">
-            {[
-              ["all", "All"],
-              ["allocated", "Allocated"],
-              ["unassigned", "Unassigned"],
-            ].map(([v, l]) => (
-              <button
-                key={v}
-                onClick={() => setFilter(v)}
-                className={`min-h-[38px] rounded-full px-3.5 text-xs font-medium ${
-                  filter === v ? "bg-[#0B4D3A] text-[#FBF8F1]" : "bg-white shadow-sm"
-                }`}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
+          <span className="text-xs text-[#12332A]/60">{fList.length} families</span>
         </div>
 
         <div className="relative">
@@ -326,48 +312,78 @@ export default function TableAllocation() {
             type="search"
             value={familyQ}
             onChange={(e) => setFamilyQ(e.target.value)}
-            placeholder="Search family name, member name, QR ID, or table..."
+            placeholder="Filter families by name, member, or QR ID..."
             className={`${field} pl-11`}
           />
         </div>
 
-        {families.data && !filteredFamilies.length && (
-          <p className="py-8 text-center text-sm text-[#12332A]/60">
-            {fList.length ? "No families match your search." : "No families registered yet."}
-          </p>
-        )}
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="select-family" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#12332A]/65">
+              1. Choose Family
+            </label>
+            <select
+              id="select-family"
+              value={selectedFamilyId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setSelectedFamilyId(id);
+                const fam = fList.find((x) => x.id === id);
+                setSelectedTableId(fam?.tableId || "");
+              }}
+              className={field}
+            >
+              <option value="">-- Select a family ({filteredFamilies.length}) --</option>
+              {filteredFamilies.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.familyName} ({f.registeredCount} {f.registeredCount === 1 ? "member" : "members"}) — {f.tableNumber ? `Table ${f.tableNumber}` : "Unassigned"}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <ul className="space-y-2.5">
-          {filteredFamilies.map((f) => (
-            <li key={f.id} className="rounded-2xl bg-white p-4 shadow-sm border border-[#0B4D3A]/5 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-[#0B4D3A] truncate">{f.familyName}</p>
-                <p className="text-xs text-[#12332A]/65">
-                  {f.registeredCount} {f.registeredCount === 1 ? "member" : "members"}
-                  {f.tableNumber ? ` · Table ${f.tableNumber}` : " · Unassigned"}
-                </p>
-                <p className="text-[11px] text-[#12332A]/50 truncate mt-0.5">
-                  {f.members.map((m) => m.fullName).join(", ")}
-                </p>
-              </div>
+          {activeFamily && (
+            <div className="rounded-2xl bg-[#FBF8F1] p-3.5 border border-[#0B4D3A]/10 space-y-1">
+              <p className="text-sm font-semibold text-[#0B4D3A]">{activeFamily.familyName}</p>
+              <p className="text-xs text-[#12332A]/70">
+                {activeFamily.registeredCount} {activeFamily.registeredCount === 1 ? "member" : "members"} ·{" "}
+                {activeFamily.tableNumber ? `Currently Table ${activeFamily.tableNumber}` : "Not yet assigned"}
+              </p>
+              <p className="text-[11px] text-[#12332A]/55">
+                {activeFamily.members.map((m) => m.fullName).join(", ")}
+              </p>
+            </div>
+          )}
 
-              <select
-                value={f.tableId || ""}
-                disabled={busy || !tList.length}
-                onChange={(e) => runAssign({ familyId: f.id, tableId: e.target.value || null })}
-                aria-label={`Assign ${f.familyName} to table`}
-                className="min-h-[42px] rounded-xl border border-[#0B4D3A]/20 bg-[#FBF8F1] px-3 text-xs font-medium text-[#0B4D3A]"
-              >
-                <option value="">{tList.length ? "Unassigned" : "Create a table first"}</option>
-                {tList.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    Table {t.number}{t.label ? ` (${t.label})` : ""} — {t.seated}/{t.capacity} seats
-                  </option>
-                ))}
-              </select>
-            </li>
-          ))}
-        </ul>
+          <div>
+            <label htmlFor="select-table" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#12332A]/65">
+              2. Choose Table
+            </label>
+            <select
+              id="select-table"
+              value={selectedTableId}
+              disabled={!selectedFamilyId || !tList.length}
+              onChange={(e) => setSelectedTableId(e.target.value)}
+              className={field}
+            >
+              <option value="">{tList.length ? "-- Unassigned (No Table) --" : "Create a table first"}</option>
+              {tList.map((t) => (
+                <option key={t.id} value={t.id}>
+                  Table {t.number}{t.label ? ` (${t.label})` : ""} — {t.seated}/{t.capacity} seats
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            disabled={busy || !selectedFamilyId}
+            onClick={() => runAssign({ familyId: selectedFamilyId, tableId: selectedTableId || null })}
+            className={`${btn} bg-[#0B4D3A] text-[#FBF8F1] disabled:opacity-50 shadow-sm`}
+          >
+            {busy ? "Saving..." : selectedTableId ? "Assign Family to Table" : "Remove Table Assignment"}
+          </button>
+        </div>
       </section>
 
       {tableModal && (
