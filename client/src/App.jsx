@@ -14,6 +14,7 @@ import AdminGuests from "./pages/admin/Guests";
 import AdminFamilyQR from "./pages/admin/Invitations";
 import AdminSettings from "./pages/admin/Settings";
 import AdminAttendance from "./pages/admin/Attendance";
+import AdminTableAllocation from "./pages/admin/TableAllocation";
 import AdminUshers from "./pages/admin/Ushers";
 import AdminReports from "./pages/admin/Reports";
 import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
@@ -52,7 +53,8 @@ export default function App() {
               <Route path="qr" element={<AdminFamilyQR />} />
               <Route path="invitations" element={<Navigate to="/admin/qr" replace />} />
               <Route path="attendance" element={<AdminAttendance />} />
-              <Route path="tables" element={<Navigate to="/admin" replace />} />
+              <Route path="table-allocation" element={<AdminTableAllocation />} />
+              <Route path="tables" element={<Navigate to="/admin/table-allocation" replace />} />
               <Route path="ushers" element={<AdminUshers />} />
               <Route path="reports" element={<AdminReports />} />
               <Route path="settings" element={<AdminSettings />} />

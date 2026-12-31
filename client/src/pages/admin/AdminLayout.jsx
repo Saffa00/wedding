@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { BarChart3, Home, LogOut, Mail, MoreHorizontal, QrCode, Settings, UserCheck, UserCog, Users, X } from "lucide-react";
+import { BarChart3, Home, LayoutGrid, LogOut, Mail, MoreHorizontal, QrCode, Settings, UserCheck, UserCog, Users, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import ConnectionStatus from "../../components/ConnectionStatus";
 import InstallBanner from "../../components/InstallBanner";
@@ -13,6 +13,7 @@ const MAIN = [
   { to: "/admin/attendance", label: "Attendance", icon: UserCheck },
 ];
 const MORE = [
+  { to: "/admin/table-allocation", label: "Table Allocation", icon: LayoutGrid },
   { to: "/usher/scan", label: "QR Scanner", icon: QrCode },
   { to: "/admin/ushers", label: "Usher accounts", icon: UserCog },
   { to: "/admin/reports", label: "Reports", icon: BarChart3 },

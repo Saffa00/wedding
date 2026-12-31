@@ -71,6 +71,9 @@ create table if not exists public.families (
   created_at   timestamptz not null default now()
 );
 alter table public.families add column if not exists table_number text;
+alter table public.families add column if not exists table_id uuid references public.seating_tables(id) on delete set null;
+alter table public.family_members add column if not exists table_id uuid references public.seating_tables(id) on delete set null;
+create index if not exists family_members_table_idx on public.family_members(table_id);
 
 create table if not exists public.family_members (
   id                uuid primary key default gen_random_uuid(),

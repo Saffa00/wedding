@@ -837,11 +837,10 @@ export default function Scan() {
                           <span className="block font-medium text-[#12332A] truncate">
                             {idx + 1}. {m.fullName}
                           </span>
-                          {wasPresent && m.checkedInAt && (
-                            <span className="block text-[11px] text-[#0B4D3A]">
-                              ✓ Already checked in at {timeOf(m.checkedInAt)}
-                            </span>
-                          )}
+                          <span className="block text-[11px] text-[#0B4D3A]/80">
+                            {m.tableNumber ? `TABLE ${String(m.tableNumber).padStart(2, "0")}` : "No table assigned"}
+                            {wasPresent && m.checkedInAt ? ` · ✓ Checked in at ${timeOf(m.checkedInAt)}` : " · Verified – Not Yet Checked In"}
+                          </span>
                         </span>
                       </span>
                     </label>

@@ -159,21 +159,32 @@ app.post("/api/me/password", staff, wrap(async (req, res) => {
 /* ---------- scanning (admin + ushers) ---------- */
 
 const shapeFamily = (f) => {
+  const famTable = one(f.seating_tables);
   const members = (Array.isArray(f.family_members) ? f.family_members : [])
     .slice()
     .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
-    .map((m) => ({
-      id: m.id,
-      fullName: m.full_name,
-      attendanceStatus: m.attendance_status,
-      checkedInAt: m.checked_in_at,
-      checkedInBy: one(m.profiles)?.full_name ?? null,
-    }));
+    .map((m) => {
+      const mTable = one(m.seating_tables);
+      const effTable = mTable || famTable;
+      return {
+        id: m.id,
+        fullName: m.full_name,
+        attendanceStatus: m.attendance_status,
+        checkedInAt: m.checked_in_at,
+        checkedInBy: one(m.profiles)?.full_name ?? null,
+        tableId: m.table_id ?? f.table_id ?? null,
+        tableNumber: effTable?.number != null ? String(effTable.number) : (f.table_number ?? null),
+        tableLabel: effTable?.label ?? null,
+      };
+    });
   const presentCount = members.filter((m) => m.attendanceStatus === "present").length;
   return {
     id: f.id,
     familyName: f.family_name,
-    tableNumber: f.table_number ?? "",
+    qrToken: f.qr_token,
+    tableId: f.table_id ?? null,
+    tableNumber: famTable?.number != null ? String(famTable.number) : (f.table_number ?? ""),
+    tableLabel: famTable?.label ?? null,
     qrStatus: f.qr_status,
     createdAt: f.created_at,
     registeredCount: members.length,
@@ -183,7 +194,7 @@ const shapeFamily = (f) => {
   };
 };
 
-const FAMILY_SELECT = "id, family_name, table_number, qr_status, created_at, family_members(id, full_name, attendance_status, checked_in_at, created_at, profiles(full_name))";
+const FAMILY_SELECT = "id, family_name, qr_token, table_number, table_id, seating_tables(id, number, label), qr_status, created_at, family_members(id, full_name, attendance_status, checked_in_at, created_at, table_id, seating_tables(id, number, label), profiles(full_name))";
 
 app.post("/api/scan/verify", staff, wrap(async (req, res) => {
   const token = readToken(req.body?.token);
@@ -546,12 +557,98 @@ app.delete("/api/guests/:id", admin, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Seating summary: capacity and how many guests are seated at each table
+// Seating summary: capacity and how many family members are seated at each table
 app.get("/api/tables", admin, wrap(async (_req, res) => {
-  const { data, error } = await db
-    .from("seating_tables").select("id, number, label, capacity, guests(count)").order("number");
-  if (error) throw error;
-  res.json(data.map((t) => ({ id: t.id, number: t.number, label: t.label, capacity: t.capacity, seated: t.guests?.[0]?.count ?? 0 })));
+  const [{ data: tables, error: tErr }, { data: members, error: mErr }] = await Promise.all([
+    db.from("seating_tables").select("id, number, label, capacity").order("number"),
+    db.from("family_members").select("id, table_id").not("table_id", "is", null),
+  ]);
+  if (tErr) throw tErr;
+  if (mErr) throw mErr;
+  const counts = {};
+  for (const m of members ?? []) {
+    counts[m.table_id] = (counts[m.table_id] ?? 0) + 1;
+  }
+  res.json((tables ?? []).map((t) => ({
+    id: t.id,
+    number: t.number,
+    label: t.label,
+    capacity: t.capacity,
+    seated: counts[t.id] ?? 0,
+  })));
+}));
+
+// Assign or unassign table for individual members or an entire family (never modifies qr_token)
+app.post("/api/table-allocations/assign", admin, wrap(async (req, res) => {
+  const tableId = req.body?.tableId || null;
+  const familyId = req.body?.familyId || null;
+  const overrideCapacity = !!req.body?.overrideCapacity;
+  let memberIds = Array.isArray(req.body?.memberIds) ? req.body.memberIds.filter(Boolean) : [];
+
+  if (familyId && !memberIds.length) {
+    const { data: fMembers, error: fmErr } = await db
+      .from("family_members")
+      .select("id")
+      .eq("family_id", familyId);
+    if (fmErr) throw fmErr;
+    memberIds = (fMembers ?? []).map((m) => m.id);
+  }
+
+  if (!memberIds.length && !familyId) {
+    return res.status(400).json({ error: "Select at least one guest or family to assign." });
+  }
+
+  let tableRow = null;
+  if (tableId) {
+    const { data: tbl, error: tblErr } = await db
+      .from("seating_tables")
+      .select("id, number, label, capacity")
+      .eq("id", tableId)
+      .single();
+    if (tblErr || !tbl) return res.status(404).json({ error: "Table not found." });
+    tableRow = tbl;
+
+    if (!overrideCapacity && memberIds.length) {
+      const { data: currentSeated, error: csErr } = await db
+        .from("family_members")
+        .select("id")
+        .eq("table_id", tableId);
+      if (csErr) throw csErr;
+      const alreadyHere = new Set((currentSeated ?? []).map((m) => m.id));
+      const netNew = memberIds.filter((id) => !alreadyHere.has(id)).length;
+      const projected = alreadyHere.size + netNew;
+      if (projected > tbl.capacity) {
+        const available = Math.max(0, tbl.capacity - alreadyHere.size);
+        return res.status(409).json({
+          error: `Table ${tbl.number} only has ${available} seat${available === 1 ? "" : "s"} left (capacity ${tbl.capacity}).`,
+          requiresOverride: true,
+          available,
+          requested: netNew,
+        });
+      }
+    }
+  }
+
+  if (memberIds.length) {
+    const { error: upErr } = await db
+      .from("family_members")
+      .update({ table_id: tableId })
+      .in("id", memberIds);
+    if (upErr) throw upErr;
+  }
+
+  if (familyId) {
+    const { error: famUpErr } = await db
+      .from("families")
+      .update({
+        table_id: tableId,
+        table_number: tableRow ? String(tableRow.number) : null,
+      })
+      .eq("id", familyId);
+    if (famUpErr) throw famUpErr;
+  }
+
+  res.json({ ok: true, tableId, tableNumber: tableRow ? String(tableRow.number) : null });
 }));
 
 // Table management
