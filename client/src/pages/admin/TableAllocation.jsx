@@ -106,6 +106,7 @@ export default function TableAllocation() {
   const tables = useLive("/api/tables", 30000);
 
   const [q, setQ] = useState("");
+  const [familyQ, setFamilyQ] = useState("");
   const [filter, setFilter] = useState("all"); // all | allocated | unassigned
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkTableId, setBulkTableId] = useState("");
@@ -144,6 +145,17 @@ export default function TableAllocation() {
     const availableSeats = Math.max(0, totalCapacity - totalSeated);
     return { totalGuests, allocatedGuests, unassignedGuests, totalTables, fullTables, availableSeats };
   }, [allGuests, tList]);
+
+  const filteredFamilies = useMemo(() => {
+    const needle = familyQ.trim().toLowerCase();
+    if (!needle) return fList;
+    return fList.filter(
+      (f) =>
+        f.familyName.toLowerCase().includes(needle) ||
+        (f.tableNumber || "").toLowerCase().includes(needle) ||
+        f.members.some((m) => m.fullName.toLowerCase().includes(needle))
+    );
+  }, [fList, familyQ]);
 
   const filteredGuests = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -349,37 +361,55 @@ export default function TableAllocation() {
           />
         </div>
 
-        {/* Assign entire family quick strip */}
-        {fList.length > 0 && tList.length > 0 && (
-          <details className="rounded-2xl bg-white p-3.5 shadow-sm border border-[#0B4D3A]/5">
-            <summary className="cursor-pointer text-sm font-semibold text-[#0B4D3A]">
-              Assign an entire family to one table
-            </summary>
-            <ul className="mt-3 space-y-2 max-h-64 overflow-y-auto">
-              {fList.map((f) => (
-                <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FBF8F1] p-2.5">
-                  <div className="min-w-0">
+        {/* Search & assign entire family to a table with capacity */}
+        {fList.length > 0 && (
+          <div className="rounded-3xl bg-white p-4 shadow-sm border border-[#0B4D3A]/5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-lg font-semibold text-[#0B4D3A]" style={serif}>
+                Assign Family to Table ({filteredFamilies.length})
+              </h3>
+            </div>
+            <div className="relative">
+              <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#12332A]/50" />
+              <input
+                type="search"
+                value={familyQ}
+                onChange={(e) => setFamilyQ(e.target.value)}
+                placeholder="Search family name to assign table..."
+                className={`${field} pl-10`}
+              />
+            </div>
+            <ul className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {filteredFamilies.map((f) => (
+                <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FBF8F1] p-3">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-[#0B4D3A] truncate">{f.familyName}</p>
-                    <p className="text-xs text-[#12332A]/60">{f.registeredCount} members</p>
+                    <p className="text-xs text-[#12332A]/65">
+                      {f.registeredCount} {f.registeredCount === 1 ? "member" : "members"}
+                      {f.tableNumber ? ` · Table ${f.tableNumber}` : " · No table"}
+                    </p>
                   </div>
                   <select
                     value={f.tableId || ""}
-                    disabled={busy}
+                    disabled={busy || !tList.length}
                     onChange={(e) => runAssign({ familyId: f.id, tableId: e.target.value || null })}
                     aria-label={`Assign ${f.familyName} to table`}
-                    className="min-h-[40px] rounded-xl border border-[#0B4D3A]/20 bg-white px-3 text-xs text-[#12332A]"
+                    className="min-h-[42px] rounded-xl border border-[#0B4D3A]/20 bg-white px-3 text-xs font-medium text-[#0B4D3A]"
                   >
-                    <option value="">No table</option>
+                    <option value="">{tList.length ? "No table" : "Create a table first"}</option>
                     {tList.map((t) => (
                       <option key={t.id} value={t.id}>
-                        Table {t.number}{t.label ? ` (${t.label})` : ""} ({t.seated}/{t.capacity})
+                        Table {t.number}{t.label ? ` (${t.label})` : ""} — {t.seated}/{t.capacity} seats
                       </option>
                     ))}
                   </select>
                 </li>
               ))}
+              {!filteredFamilies.length && (
+                <li className="py-4 text-center text-xs text-[#12332A]/60">No families match "{familyQ}".</li>
+              )}
             </ul>
-          </details>
+          </div>
         )}
 
         {/* Guest list */}
