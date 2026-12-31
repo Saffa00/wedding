@@ -440,6 +440,14 @@ export default function TableAllocation() {
             >
               Auto-Allocate Bride Tables 26–27 (10/table)
             </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => autoAllocateRange({ startNum: 28, endNum: 29, label: "Dad's Guest List", matchRegex: /dad/i })}
+              className="text-xs font-semibold text-[#0B4D3A] underline disabled:opacity-50"
+            >
+              Auto-Allocate Dad's Tables 28–29 (10/table)
+            </button>
             <span className="text-xs text-[#12332A]/60">{fList.length} families</span>
           </div>
         </div>
