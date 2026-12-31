@@ -24,21 +24,11 @@ export function parseTextLinesToFamilies(text) {
 
     const families = [];
     for (const entry of entries) {
-      const coupleMatch = entry.match(/^Mr\s*&\s*Mrs\.?\s+(.+)$/i);
-      if (coupleMatch) {
-        const baseName = coupleMatch[1].trim();
-        families.push({
-          familyName: `${baseName} Family`,
-          tableNumber: "",
-          members: [`Mr ${baseName}`, `Mrs ${baseName}`],
-        });
-      } else {
-        families.push({
-          familyName: entry,
-          tableNumber: "",
-          members: [entry],
-        });
-      }
+      families.push({
+        familyName: entry,
+        tableNumber: "",
+        members: [entry],
+      });
     }
     return families;
   }
@@ -73,14 +63,14 @@ export function parseTextLinesToFamilies(text) {
       continue;
     }
 
-    // Handle "Mr & Mrs <Name>" on its own line
+    // Keep "Mr & Mrs <Name>" together as one name
     const coupleMatch = clean.replace(/\s*-\s*\d+\s*$/, "").match(/^Mr\s*&\s*Mrs\.?\s+(.+)$/i);
     if (coupleMatch && !current) {
-      const baseName = coupleMatch[1].trim();
+      const coupleName = `Mr & Mrs ${coupleMatch[1].trim()}`;
       families.push({
-        familyName: `${baseName} Family`,
+        familyName: coupleName,
         tableNumber: tableMatch ? tableMatch[1] : "",
-        members: [`Mr ${baseName}`, `Mrs ${baseName}`],
+        members: [coupleName],
       });
       continue;
     }
@@ -91,8 +81,7 @@ export function parseTextLinesToFamilies(text) {
     }
 
     if (coupleMatch) {
-      const baseName = coupleMatch[1].trim();
-      current.members.push(`Mr ${baseName}`, `Mrs ${baseName}`);
+      current.members.push(`Mr & Mrs ${coupleMatch[1].trim()}`);
       continue;
     }
 

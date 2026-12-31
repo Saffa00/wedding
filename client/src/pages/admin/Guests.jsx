@@ -199,6 +199,7 @@ function FamilySheet({ family, onClose, onSaved }) {
 function ImportSheet({ onClose, onImported }) {
   const fileRef = useRef(null);
   const [mode, setMode] = useState("paste"); // paste | file
+  const [importTitle, setImportTitle] = useState("");
   const [pasteText, setPasteText] = useState("");
   const [parsed, setParsed] = useState([]);
   const [fileName, setFileName] = useState("");
@@ -244,11 +245,18 @@ function ImportSheet({ onClose, onImported }) {
     setSaving(true);
     setError("");
     try {
+      const titlePrefix = importTitle.trim();
       for (const fam of parsed) {
+        const finalName =
+          titlePrefix && fam.familyName === "Imported Guests"
+            ? titlePrefix
+            : titlePrefix
+            ? `${titlePrefix} – ${fam.familyName}`
+            : fam.familyName;
         await api("/api/families", {
           method: "POST",
           body: {
-            familyName: fam.familyName,
+            familyName: finalName,
             tableNumber: fam.tableNumber || null,
             members: fam.members,
           },
@@ -282,6 +290,19 @@ function ImportSheet({ onClose, onImported }) {
           >
             Upload File
           </button>
+        </div>
+
+        <div>
+          <label htmlFor="import-title" className="mb-1 block text-xs font-medium text-[#12332A]/75">
+            Title / Group Name (optional)
+          </label>
+          <input
+            id="import-title"
+            value={importTitle}
+            onChange={(e) => setImportTitle(e.target.value)}
+            placeholder="e.g. VIP Guests, Kosia Family, or Table 5"
+            className={field}
+          />
         </div>
 
         {mode === "paste" ? (
