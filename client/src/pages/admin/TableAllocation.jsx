@@ -108,6 +108,7 @@ export default function TableAllocation() {
   const [familyQ, setFamilyQ] = useState("");
   const [filter, setFilter] = useState("all"); // all | allocated | unassigned
   const [tableModal, setTableModal] = useState(null); // null | "new" | table
+  const [deleteTableTarget, setDeleteTableTarget] = useState(null);
   const [overridePrompt, setOverridePrompt] = useState(null); // { payload, message }
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -178,6 +179,23 @@ export default function TableAllocation() {
     }
   };
 
+  const deleteTableDirect = async () => {
+    if (!deleteTableTarget) return;
+    setBusy(true);
+    setError("");
+    setMsg("");
+    try {
+      await api(`/api/tables/${deleteTableTarget.id}`, { method: "DELETE" });
+      setMsg(`Table ${deleteTableTarget.number} deleted. Existing QR codes remain active.`);
+      setDeleteTableTarget(null);
+      reloadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const failed = families.error || tables.error;
 
   return (
@@ -231,18 +249,21 @@ export default function TableAllocation() {
         </div>
 
         {tList.length ? (
-          <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="space-y-2.5">
             {tList.map((t) => {
               const full = t.seated >= t.capacity;
               const ratio = Math.min(100, Math.round((t.seated / t.capacity) * 100));
               return (
-                <li key={t.id}>
+                <li
+                  key={t.id}
+                  className="rounded-2xl bg-[#FBF8F1] p-4 border border-[#0B4D3A]/10 flex items-center justify-between gap-3"
+                >
                   <button
                     onClick={() => setTableModal(t)}
-                    className="w-full rounded-2xl bg-[#FBF8F1] p-3.5 text-left border border-[#0B4D3A]/10 hover:border-[#C9A961] transition-colors"
+                    className="flex-1 min-w-0 text-left"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#0B4D3A]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#0B4D3A] truncate">
                         Table {t.number}{t.label ? ` · ${t.label}` : ""}
                       </span>
                       <Chip tone={full ? "bad" : "good"}>
@@ -252,6 +273,16 @@ export default function TableAllocation() {
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#0B4D3A]/10">
                       <div className={`h-full rounded-full ${full ? "bg-[#8A1F1F]" : "bg-[#0B4D3A]"}`} style={{ width: `${ratio}%` }} />
                     </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTableTarget(t)}
+                    aria-label={`Delete Table ${t.number}`}
+                    title={`Delete Table ${t.number}`}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#8A1F1F] hover:bg-[#FBEAEA] transition-colors"
+                  >
+                    <Trash2 size={18} />
                   </button>
                 </li>
               );
@@ -306,7 +337,7 @@ export default function TableAllocation() {
           </p>
         )}
 
-        <ul className="grid gap-2.5 lg:grid-cols-2">
+        <ul className="space-y-2.5">
           {filteredFamilies.map((f) => (
             <li key={f.id} className="rounded-2xl bg-white p-4 shadow-sm border border-[#0B4D3A]/5 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -348,6 +379,22 @@ export default function TableAllocation() {
             reloadAll();
           }}
         />
+      )}
+
+      {deleteTableTarget && (
+        <Sheet title={`Delete Table ${deleteTableTarget.number}`} onClose={() => setDeleteTableTarget(null)}>
+          <p className="text-sm text-[#12332A]/80">
+            Delete <strong>Table {deleteTableTarget.number}</strong>? Any families assigned to this table will become unassigned. Existing QR codes remain active.
+          </p>
+          <div className="mt-5 space-y-2.5">
+            <button onClick={deleteTableDirect} disabled={busy} className={`${btn} bg-[#8A1F1F] text-white disabled:opacity-60`}>
+              {busy ? "Deleting..." : "Delete Table"}
+            </button>
+            <button onClick={() => setDeleteTableTarget(null)} className={`${btn} border border-[#0B4D3A]/20 text-[#0B4D3A]`}>
+              Cancel
+            </button>
+          </div>
+        </Sheet>
       )}
 
       {overridePrompt && (
