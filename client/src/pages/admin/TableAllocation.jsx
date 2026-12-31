@@ -215,6 +215,70 @@ export default function TableAllocation() {
     }
   };
 
+  const autoAllocateMichelleTables = async () => {
+    setBusy(true);
+    setError("");
+    setMsg("");
+    try {
+      // 1. Ensure Tables 15..23 exist with capacity 10
+      const existingByNum = new Map(tList.map((t) => [Number(t.number), t]));
+      for (let num = 15; num <= 23; num++) {
+        if (!existingByNum.has(num)) {
+          const created = await api("/api/tables", {
+            method: "POST",
+            body: { number: num, capacity: 10, label: "Michelle's Guest List" },
+          });
+          existingByNum.set(num, created);
+        }
+      }
+
+      // Refresh tables list to get accurate seated counts
+      const freshTables = await api("/api/tables");
+      const targetTables = freshTables
+        .filter((t) => Number(t.number) >= 15 && Number(t.number) <= 23)
+        .sort((a, b) => Number(a.number) - Number(b.number));
+
+      const remaining = new Map(
+        targetTables.map((t) => [t.id, Math.max(0, t.capacity - t.seated)])
+      );
+
+      // 2. Pick unassigned families (prefer Michelle-tagged if present, else all unassigned)
+      const unassigned = fList.filter((f) => !f.tableId);
+      const michelleOnly = unassigned.filter((f) => /michelle/i.test(f.familyName));
+      const queue = michelleOnly.length ? michelleOnly : unassigned;
+
+      if (!queue.length) {
+        setMsg("All families already have table assignments.");
+        reloadAll();
+        return;
+      }
+
+      let assignedCount = 0;
+      for (const fam of queue) {
+        const needed = Math.max(1, fam.registeredCount);
+        const fitTable = targetTables.find((t) => (remaining.get(t.id) ?? 0) >= needed);
+        if (!fitTable) continue;
+        await api("/api/table-allocations/assign", {
+          method: "POST",
+          body: { familyId: fam.id, tableId: fitTable.id },
+        });
+        remaining.set(fitTable.id, (remaining.get(fitTable.id) ?? 0) - needed);
+        assignedCount += 1;
+      }
+
+      setMsg(
+        assignedCount
+          ? `Allocated ${assignedCount} famil${assignedCount === 1 ? "y" : "ies"} across Tables 15–23 (10 seats per table).`
+          : "Tables 15–23 do not have enough open seats for the remaining families."
+      );
+      reloadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const deleteTableDirect = async () => {
     if (!deleteTableTarget) return;
     setBusy(true);
@@ -358,11 +422,21 @@ export default function TableAllocation() {
 
       {/* Family Table Allocation (Dropdown) */}
       <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#0B4D3A]/5 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-2xl text-[#0B4D3A] flex items-center gap-2" style={serif}>
             <Users size={20} className="text-[#C9A961]" /> Assign Family to Table
           </h2>
-          <span className="text-xs text-[#12332A]/60">{fList.length} families</span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={autoAllocateMichelleTables}
+              className="text-xs font-semibold text-[#0B4D3A] underline disabled:opacity-50"
+            >
+              Auto-Allocate Tables 15–23 (10/table)
+            </button>
+            <span className="text-xs text-[#12332A]/60">{fList.length} families</span>
+          </div>
         </div>
 
         <div className="relative">
