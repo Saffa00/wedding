@@ -215,37 +215,34 @@ export default function TableAllocation() {
     }
   };
 
-  const autoAllocateMichelleTables = async () => {
+  const autoAllocateRange = async ({ startNum, endNum, label, matchRegex }) => {
     setBusy(true);
     setError("");
     setMsg("");
     try {
-      // 1. Ensure Tables 15..23 exist with capacity 10
       const existingByNum = new Map(tList.map((t) => [Number(t.number), t]));
-      for (let num = 15; num <= 23; num++) {
+      for (let num = startNum; num <= endNum; num++) {
         if (!existingByNum.has(num)) {
           const created = await api("/api/tables", {
             method: "POST",
-            body: { number: num, capacity: 10, label: "Michelle's Guest List" },
+            body: { number: num, capacity: 10, label },
           });
           existingByNum.set(num, created);
         }
       }
 
-      // Refresh tables list to get accurate seated counts
       const freshTables = await api("/api/tables");
       const targetTables = freshTables
-        .filter((t) => Number(t.number) >= 15 && Number(t.number) <= 23)
+        .filter((t) => Number(t.number) >= startNum && Number(t.number) <= endNum)
         .sort((a, b) => Number(a.number) - Number(b.number));
 
       const remaining = new Map(
         targetTables.map((t) => [t.id, Math.max(0, t.capacity - t.seated)])
       );
 
-      // 2. Pick unassigned families (prefer Michelle-tagged if present, else all unassigned)
       const unassigned = fList.filter((f) => !f.tableId);
-      const michelleOnly = unassigned.filter((f) => /michelle/i.test(f.familyName));
-      const queue = michelleOnly.length ? michelleOnly : unassigned;
+      const matched = matchRegex ? unassigned.filter((f) => matchRegex.test(f.familyName)) : [];
+      const queue = matched.length ? matched : unassigned;
 
       if (!queue.length) {
         setMsg("All families already have table assignments.");
@@ -268,8 +265,8 @@ export default function TableAllocation() {
 
       setMsg(
         assignedCount
-          ? `Allocated ${assignedCount} famil${assignedCount === 1 ? "y" : "ies"} across Tables 15–23 (10 seats per table).`
-          : "Tables 15–23 do not have enough open seats for the remaining families."
+          ? `Allocated ${assignedCount} famil${assignedCount === 1 ? "y" : "ies"} across Tables ${startNum}–${endNum} (10 seats per table).`
+          : `Tables ${startNum}–${endNum} do not have enough open seats for the remaining families.`
       );
       reloadAll();
     } catch (err) {
@@ -426,14 +423,22 @@ export default function TableAllocation() {
           <h2 className="text-2xl text-[#0B4D3A] flex items-center gap-2" style={serif}>
             <Users size={20} className="text-[#C9A961]" /> Assign Family to Table
           </h2>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               disabled={busy}
-              onClick={autoAllocateMichelleTables}
+              onClick={() => autoAllocateRange({ startNum: 15, endNum: 23, label: "Michelle's Guest List", matchRegex: /michelle/i })}
               className="text-xs font-semibold text-[#0B4D3A] underline disabled:opacity-50"
             >
               Auto-Allocate Tables 15–23 (10/table)
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => autoAllocateRange({ startNum: 26, endNum: 27, label: "Bride's Guest List", matchRegex: /bride/i })}
+              className="text-xs font-semibold text-[#6B4E00] underline disabled:opacity-50"
+            >
+              Auto-Allocate Bride Tables 26–27 (10/table)
             </button>
             <span className="text-xs text-[#12332A]/60">{fList.length} families</span>
           </div>
