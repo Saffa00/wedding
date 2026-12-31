@@ -6,11 +6,44 @@ import * as pdfjsLib from "pdfjs-dist";
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
 export function parseTextLinesToFamilies(text) {
-  const lines = String(text || "")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const rawText = String(text || "").trim();
+  if (!rawText) return [];
 
+  // Normalize "Mr, Mrs" / "Mr,Mrs" / "Mr and Mrs" so commas inside titles don't split a couple
+  const normalized = rawText.replace(/\bMr\s*[,&]\s*Mrs\.?\b/gi, "Mr & Mrs");
+
+  // Detect comma-separated list (e.g. "Mr & Mrs sawyerr, Mrs Ann Marie ajoy Kallon, ...")
+  const rawLines = normalized.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const looksCommaSeparated = rawLines.length <= 3 && normalized.includes(",");
+
+  if (looksCommaSeparated) {
+    const entries = normalized
+      .split(",")
+      .map((s) => s.trim().replace(/\s*-\s*\d+\s*$/, "").trim())
+      .filter(Boolean);
+
+    const families = [];
+    for (const entry of entries) {
+      const coupleMatch = entry.match(/^Mr\s*&\s*Mrs\.?\s+(.+)$/i);
+      if (coupleMatch) {
+        const baseName = coupleMatch[1].trim();
+        families.push({
+          familyName: `${baseName} Family`,
+          tableNumber: "",
+          members: [`Mr ${baseName}`, `Mrs ${baseName}`],
+        });
+      } else {
+        families.push({
+          familyName: entry,
+          tableNumber: "",
+          members: [entry],
+        });
+      }
+    }
+    return families;
+  }
+
+  const lines = rawLines;
   const families = [];
   let current = null;
 
@@ -40,9 +73,27 @@ export function parseTextLinesToFamilies(text) {
       continue;
     }
 
+    // Handle "Mr & Mrs <Name>" on its own line
+    const coupleMatch = clean.replace(/\s*-\s*\d+\s*$/, "").match(/^Mr\s*&\s*Mrs\.?\s+(.+)$/i);
+    if (coupleMatch && !current) {
+      const baseName = coupleMatch[1].trim();
+      families.push({
+        familyName: `${baseName} Family`,
+        tableNumber: tableMatch ? tableMatch[1] : "",
+        members: [`Mr ${baseName}`, `Mrs ${baseName}`],
+      });
+      continue;
+    }
+
     if (!current) {
       current = { familyName: "Imported Guests", tableNumber: "", members: [] };
       families.push(current);
+    }
+
+    if (coupleMatch) {
+      const baseName = coupleMatch[1].trim();
+      current.members.push(`Mr ${baseName}`, `Mrs ${baseName}`);
+      continue;
     }
 
     // Support "John Kosia & Mary Kosia" or "John Kosia / Mary Kosia" on one line
